@@ -1,0 +1,57 @@
+/* Design tokens: the single source for colour, type, radius, shadow and motion. */
+:root {
+  --paper: #faf8f4;
+  --surface: #fffefb;
+  --ink: #16151a;
+  --muted: #6a645b;
+  --line: rgb(22 21 26 / 0.1);
+  /* Input borders need 3:1 contrast, so they are stronger than hairlines. */
+  --line-strong: #918a7f;
+  --accent: #a4472a;
+  --on-accent: #fffefb;
+  --danger: #a3262a;
+  --shadow: 0 1px 2px rgb(22 21 26 / 0.04), 0 12px 32px -12px rgb(22 21 26 / 0.12);
+  --grain: 0.06;
+  --ease-calm: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Collaborator colours. Cursors use them from Day 3. */
+  --cursor-1: #b5654a;
+  --cursor-2: #5f7f6b;
+  --cursor-3: #5b77a0;
+  --cursor-4: #8b6a9c;
+  --cursor-5: #a88238;
+  --cursor-6: #4f8488;
+  --cursor-7: #b06479;
+  --cursor-8: #7a7650;
+  color-scheme: light;
+}
+[data-theme='dark'] {
+  --paper: #16151a;
+  --surface: #1e1d23;
+  --ink: #f1ede6;
+  --muted: #a39c91;
+  --line: rgb(241 237 230 / 0.12);
+  --line-strong: #7d776e;
+  --accent: #e08a6b;
+  --on-accent: #16151a;
+  --danger: #f08a86;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 40px -12px rgb(0 0 0 / 0.5);
+  --grain: 0.05;
+  color-scheme: dark;
+}
+@theme inline {
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --font-serif: 'Fraunces Variable', Georgia, serif;
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+  --radius-card: 16px;
+  --radius-control: 12px;
+  --shadow-soft: var(--shadow);
+}
