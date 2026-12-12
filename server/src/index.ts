@@ -33,5 +33,6 @@ async function main() {
 
 main().catch((err: unknown) => {
   logger.fatal({ err }, 'failed to start');
-  process.exitCode = 1;
+  // Exit now: an open Redis or Mongo socket would otherwise keep a half-started process alive.
+  process.exit(1);
 });
