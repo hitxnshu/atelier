@@ -1,0 +1,87 @@
+/* Document typography: a calm serif on the 720px measure. */
+.atelier-prose {
+  font-family: var(--font-serif);
+  font-size: 1.1875rem;
+  line-height: 1.75;
+  min-height: 50vh;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+.atelier-prose > * + * {
+  margin-top: 0.85em;
+}
+.atelier-prose h1,
+.atelier-prose h2,
+.atelier-prose h3 {
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  margin-top: 1.6em;
+}
+.atelier-prose h1 {
+  font-size: 2rem;
+}
+.atelier-prose h2 {
+  font-size: 1.55rem;
+}
+.atelier-prose h3 {
+  font-size: 1.25rem;
+}
+.atelier-prose ul {
+  list-style: disc;
+  padding-left: 1.4em;
+}
+.atelier-prose ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.atelier-prose li + li {
+  margin-top: 0.3em;
+}
+.atelier-prose ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0.2em;
+}
+.atelier-prose ul[data-type='taskList'] li {
+  display: flex;
+  gap: 0.6em;
+  align-items: baseline;
+}
+.atelier-prose ul[data-type='taskList'] li > label {
+  user-select: none;
+}
+.atelier-prose ul[data-type='taskList'] li > div {
+  flex: 1;
+}
+.atelier-prose ul[data-type='taskList'] input[type='checkbox'] {
+  accent-color: var(--accent);
+  width: 1em;
+  height: 1em;
+  translate: 0 0.12em;
+}
+.atelier-prose li[data-checked='true'] > div {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.atelier-prose blockquote {
+  border-left: 2px solid var(--line-strong);
+  padding-left: 1em;
+  color: var(--muted);
+}
+.atelier-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--line);
+  border-radius: 6px;
+  padding: 0.1em 0.35em;
+}
+.atelier-prose hr {
+  border-color: var(--line);
+}
+/* The placeholder sits in the first empty paragraph only. */
+.atelier-prose p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}

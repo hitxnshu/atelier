@@ -7,6 +7,7 @@ import { Button } from '../design-system/Button';
 import { Skeleton } from '../design-system/Skeleton';
 import { ThemeToggle } from '../design-system/ThemeToggle';
 import { Toasts, toast } from '../design-system/Toast';
+import { fadeInFocus, setFocused, useFocusMode } from '../lib/focus';
 import { CommandPalette } from './CommandPalette';
 import { NewWorkspaceDialog } from './NewWorkspaceDialog';
 
@@ -23,6 +24,17 @@ export default function Shell() {
   // The path the menu was opened on. Navigating changes the path, which closes the menu.
   const [menuPath, setMenuPath] = useState<string | null>(null);
   const menuOpen = menuPath === pathname;
+  const focused = useFocusMode((s) => s.focused);
+
+  // Focus mode ends when the mouse really moves (not the tiny jitter of a resting hand).
+  useEffect(() => {
+    if (!focused) return;
+    const wake = (e: MouseEvent) => {
+      if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) setFocused(false);
+    };
+    addEventListener('mousemove', wake);
+    return () => removeEventListener('mousemove', wake);
+  }, [focused]);
 
   useEffect(() => {
     // Clear first, so a different user on this browser never sees the last one's list.
@@ -38,7 +50,9 @@ export default function Shell() {
       >
         Skip to content
       </a>
-      <aside className="border-line max-md:border-b md:sticky md:top-0 md:h-dvh md:border-r">
+      <aside
+        className={`border-line max-md:border-b md:sticky md:top-0 md:h-dvh md:border-r ${fadeInFocus(focused)}`}
+      >
         <div className="flex h-full flex-col px-4 py-4">
           <div className="flex items-center justify-between">
             <Link to="/app" className="px-2 font-serif text-xl tracking-tight">

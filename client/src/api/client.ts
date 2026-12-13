@@ -61,6 +61,22 @@ const withLock = <T>(fn: () => Promise<T>): Promise<T> =>
     ? (navigator.locks.request('atelier-refresh', fn) as unknown as Promise<T>)
     : fn();
 
+/** Seconds until a JWT expires. Only read for timing; the server is what verifies it. */
+function secondsLeft(token: string): number {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1] ?? '')) as { exp?: number };
+    return (payload.exp ?? 0) - Date.now() / 1000;
+  } catch {
+    return 0;
+  }
+}
+
+/** An access token with at least a minute left, for WebSocket connects and reconnects. */
+export async function freshToken(): Promise<string> {
+  if (!accessToken || secondsLeft(accessToken) < 60) await refresh().catch(() => false);
+  return accessToken ?? '';
+}
+
 /** Restores the session when the app opens. */
 export async function boot() {
   if (useAuth.getState().status === 'in') return;
