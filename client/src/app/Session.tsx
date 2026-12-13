@@ -15,6 +15,13 @@ export default function Session({ need }: { need: 'in' | 'out' }) {
     if (useAuth.getState().status === 'loading') void boot();
   }, []);
 
+  // A sleeping free-tier server takes up to a minute to wake, so keep knocking.
+  useEffect(() => {
+    if (status !== 'unreachable') return;
+    const retry = setInterval(() => void boot(), 5000);
+    return () => clearInterval(retry);
+  }, [status]);
+
   if (status === 'loading')
     return (
       <div className="mx-auto grid max-w-md gap-4 px-6 pt-40" role="status" aria-label="Loading">
@@ -29,7 +36,8 @@ export default function Session({ need }: { need: 'in' | 'out' }) {
         title="The studio is waking up"
         action={<Button onClick={() => void boot()}>Try again</Button>}
       >
-        We could not reach the server. It can take up to a minute after a quiet spell.
+        We could not reach the server. It can take up to a minute after a quiet spell, and this page
+        keeps trying on its own.
       </EmptyState>
     );
   if (need === 'in' && status === 'out')
