@@ -30,3 +30,11 @@ In Render > Environment, set `CLIENT_ORIGIN` to the Vercel URL (with `https://`,
 `TRUST_PROXY` is how many proxies Express trusts when reading a visitor's IP address. `1` cannot be
 spoofed, but may make all visitors look like one IP, so they would share one rate limit. Compare it
 with a real `x-forwarded-for` header in the Render logs, then adjust.
+
+## What triggers a deploy
+
+- Render (`buildFilter` in `render.yaml`) redeploys only for changes in `server/`, `shared/`, the root
+  `package.json`/`package-lock.json` or `render.yaml`. A redeploy restarts the API and drops open
+  editor connections, so client-only commits skip it.
+- Vercel (`ignoreCommand` in `vercel.json`) skips the build when nothing in `client/`, `shared/`, the
+  root package files or `vercel.json` changed.

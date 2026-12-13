@@ -6,6 +6,15 @@ services:
     plan: free
     region: singapore
     branch: main
+    # Only server-side changes redeploy (and restart) the API. A restart drops every open editor
+    # connection, so client-only commits should not cause one.
+    buildFilter:
+      paths:
+        - server/**
+        - shared/**
+        - package.json
+        - package-lock.json
+        - render.yaml
     buildCommand: npm ci --include=dev && npm run build -w shared && npm run build -w server
     startCommand: node server/dist/index.js
     healthCheckPath: /api/health
