@@ -1,18 +1,20 @@
 import { createServer } from 'node:http';
 import mongoose from 'mongoose';
 import { createApp } from './app';
+import { createCollab, flushCollab } from './collab/collab';
+import { attachCollab } from './collab/socket';
 import { env } from './config/env';
 import { logger } from './lib/logger';
 import { redis } from './lib/redis';
 import { User } from './models/User';
 import './models/later';
-import { attachEcho } from './ws/echo';
 
 async function main() {
   await Promise.all([mongoose.connect(env.MONGO_URI), redis.connect()]);
   await User.init(); // wait for the unique email index before accepting signups
   const server = createServer(createApp());
-  const wss = attachEcho(server);
+  const collab = createCollab();
+  const wss = attachCollab(server, collab);
   server.listen(env.PORT, () => logger.info(`listening on ${env.PORT}`));
 
   let stopping = false;
@@ -21,9 +23,11 @@ async function main() {
     stopping = true;
     // Hosts kill the process shortly after SIGTERM, so do not wait forever.
     setTimeout(() => process.exit(1), 10_000).unref();
+    // Order matters: stop new connections, save every open document, then close the database.
+    server.close();
+    await flushCollab(collab);
     for (const socket of wss.clients) socket.terminate();
     wss.close();
-    await new Promise((done) => server.close(done));
     await Promise.all([mongoose.disconnect(), redis.close()]);
     process.exit(0);
   };
