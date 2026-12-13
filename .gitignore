@@ -10,3 +10,5 @@ coverage/
 .vercel
 playwright-report/
 test-results/
+# Public client build settings (Vite bundles VITE_ values into the browser code; never put secrets here)
+!client/.env.production
