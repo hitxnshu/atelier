@@ -30,10 +30,11 @@ export function StatusPill({ status, saving }: { status: CollabStatus; saving: b
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.span
           key={label}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          className="whitespace-nowrap"
+          // Slide, never fade: the pill clips the old label, so text is always full contrast.
+          initial={{ y: '110%' }}
+          animate={{ y: 0 }}
+          exit={{ y: '-110%' }}
+          className="inline-block whitespace-nowrap"
         >
           {label}
         </motion.span>
