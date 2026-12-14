@@ -1,7 +1,9 @@
 import { motion } from 'motion/react';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import type { SharedDocumentDTO } from '@atelier/shared';
 import { useAuth } from '../api/client';
+import { useQuery } from '../api/useQuery';
 import { useWorkspaces } from '../api/workspaces';
 import { NewWorkspaceDialog } from '../app/NewWorkspaceDialog';
 import { Button } from '../design-system/Button';
@@ -14,6 +16,7 @@ export default function Home() {
   const { list, failed, load } = useWorkspaces();
   const name = useAuth((s) => s.user?.name.split(' ')[0]);
   const [creating, setCreating] = useState(false);
+  const shared = useQuery<{ documents: SharedDocumentDTO[] }>('/documents/shared').data?.documents;
   const create = <Button onClick={() => setCreating(true)}>New workspace</Button>;
 
   return (
@@ -62,6 +65,26 @@ export default function Home() {
             </motion.li>
           ))}
         </motion.ul>
+      )}
+      {!!shared?.length && (
+        <section className="mt-16" aria-labelledby="shared-heading">
+          <h2 id="shared-heading" className="font-mono text-xs text-muted">
+            Shared with you
+          </h2>
+          <ul className="mt-3 divide-y divide-line border-y border-line">
+            {shared.map((d) => (
+              <li key={d.id}>
+                <Link
+                  to={`/app/d/${d.id}`}
+                  className="flex items-baseline justify-between gap-4 px-2 py-4 transition-colors hover:bg-line"
+                >
+                  <span className="truncate font-serif text-lg">{d.title || 'Untitled'}</span>
+                  <span className="shrink-0 font-mono text-xs text-muted">{d.role}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       <NewWorkspaceDialog open={creating} onOpenChange={setCreating} />
     </div>

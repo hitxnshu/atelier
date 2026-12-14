@@ -1,0 +1,24 @@
+/* Other people's cursors: a thin caret in their colour with a small name flag. */
+.collaboration-carets__caret {
+  position: relative;
+  margin-inline: -1px;
+  border-inline: 1px solid var(--caret-color);
+  pointer-events: none;
+  word-break: normal;
+}
+.collaboration-carets__label {
+  position: absolute;
+  bottom: 100%;
+  left: -1px;
+  padding: 1px 6px;
+  border-radius: 6px 6px 6px 0;
+  background: color-mix(in srgb, var(--caret-color) 55%, white);
+  color: #16151a;
+  font: 500 11px/1.4 var(--font-sans);
+  white-space: nowrap;
+  user-select: none;
+  animation: fade 200ms var(--ease-calm);
+}
+.collaboration-carets__selection {
+  background: color-mix(in srgb, var(--caret-color) 22%, transparent);
+}

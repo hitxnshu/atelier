@@ -1,21 +1,30 @@
-import { can, type DocumentDTO, type Role } from '@atelier/shared';
+import {
+  canOnDocument,
+  presenceUserFor,
+  type DocumentAccess,
+  type DocumentDTO,
+  type Role,
+} from '@atelier/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { api } from '../api/client';
+import { api, useAuth } from '../api/client';
 import { useQuery } from '../api/useQuery';
+import { SharePanel } from '../app/SharePanel';
 import { Button } from '../design-system/Button';
 import { Dialog } from '../design-system/Dialog';
 import { EmptyState } from '../design-system/EmptyState';
+import { Popover } from '../design-system/Popover';
 import { Skeleton } from '../design-system/Skeleton';
 import { toast } from '../design-system/Toast';
 import { Editor } from '../editor/Editor';
+import { Presence } from '../editor/Presence';
 import { StatusPill } from '../editor/StatusPill';
 import { useCollab } from '../editor/useCollab';
 import { fadeInFocus, setFocused, useFocusMode } from '../lib/focus';
 
 export default function DocumentPage() {
   const { documentId = '' } = useParams();
-  const { data, error, reload } = useQuery<{ document: DocumentDTO; role: Role }>(
+  const { data, error, reload } = useQuery<{ document: DocumentDTO; role: Role; guest: boolean }>(
     `/documents/${documentId}`,
   );
   if (error)
@@ -30,16 +39,48 @@ export default function DocumentPage() {
         <Skeleton className="h-14 w-2/3" />
       </div>
     );
-  return <Page key={data.document.id} document={data.document} role={data.role} />;
+  return (
+    <Page
+      key={data.document.id}
+      document={data.document}
+      access={{ role: data.role, guest: data.guest }}
+      onAccessChange={reload}
+    />
+  );
 }
 
-function Page({ document: doc, role }: { document: DocumentDTO; role: Role }) {
+interface PageProps {
+  document: DocumentDTO;
+  access: DocumentAccess;
+  /** Re-reads the document and role, after the server reports a change of access. */
+  onAccessChange: () => void;
+}
+
+function Page({ document: doc, access, onAccessChange }: PageProps) {
   const navigate = useNavigate();
   const [title, setTitle] = useState(doc.title);
   const saved = useRef(doc.title);
   const [confirming, setConfirming] = useState(false);
-  const canEdit = can(role, 'document:update');
-  const { collab, status, saving } = useCollab(doc.id);
+  const user = useAuth((s) => s.user);
+  const { collab, status, saving, scope, people } = useCollab(doc.id);
+  // Before the server answers, follow the REST role. After, follow the live connection, which
+  // changes at once if an owner changes this person's role.
+  const canEdit = scope ? scope === 'read-write' : canOnDocument(access, 'document:update');
+  const others = people.filter((p) => p.id !== user?.id);
+
+  // A changed scope means the role changed: re-read it so the title and buttons follow.
+  const lastScope = useRef(scope);
+  useEffect(() => {
+    if (!scope) return;
+    if (lastScope.current && lastScope.current !== scope) onAccessChange();
+    lastScope.current = scope;
+  }, [scope, onAccessChange]);
+  // Access removed while open: re-reading the document shows the no-access page.
+  useEffect(() => {
+    if (status !== 'denied') return;
+    toast.error('You no longer have access to this document.');
+    onAccessChange();
+  }, [status, onAccessChange]);
   const focused = useFocusMode((s) => s.focused);
   useEffect(() => () => setFocused(false), []);
 
@@ -56,7 +97,7 @@ function Page({ document: doc, role }: { document: DocumentDTO; role: Role }) {
   async function remove() {
     try {
       await api(`/documents/${doc.id}`, { method: 'DELETE' });
-      await navigate(`/app/w/${doc.workspaceId}`);
+      await navigate(access.guest ? '/app' : `/app/w/${doc.workspaceId}`);
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -66,12 +107,28 @@ function Page({ document: doc, role }: { document: DocumentDTO; role: Role }) {
     <article className="mx-auto max-w-[720px]">
       <title>{`${title || 'Untitled'} · Atelier`}</title>
       <div className={`mb-10 flex items-center justify-between gap-3 ${fadeInFocus(focused)}`}>
-        <Link to={`/app/w/${doc.workspaceId}`} className="text-sm text-muted hover:text-ink">
-          ← All documents
+        <Link
+          to={access.guest ? '/app' : `/app/w/${doc.workspaceId}`}
+          className="text-sm text-muted hover:text-ink"
+        >
+          {access.guest ? '← Home' : '← All documents'}
         </Link>
         <div className="flex items-center gap-2">
+          <Presence people={others} />
           <StatusPill status={status} saving={saving} />
-          {can(role, 'document:delete') && (
+          {canOnDocument(access, 'document:share') && (
+            <Popover
+              label="Share"
+              trigger={
+                <Button variant="secondary" size="sm">
+                  Share
+                </Button>
+              }
+            >
+              <SharePanel documentId={doc.id} />
+            </Popover>
+          )}
+          {canOnDocument(access, 'document:delete') && (
             <Button variant="ghost" size="sm" onClick={() => setConfirming(true)}>
               Delete
             </Button>
@@ -106,7 +163,11 @@ function Page({ document: doc, role }: { document: DocumentDTO; role: Role }) {
         {status === 'denied' ? (
           <p className="text-muted">You no longer have access to this document.</p>
         ) : collab ? (
-          <Editor collab={collab} editable={canEdit} />
+          <Editor
+            collab={collab}
+            editable={canEdit}
+            me={presenceUserFor(user?.id ?? '', user?.name ?? '')}
+          />
         ) : (
           <Skeleton className="h-40" />
         )}

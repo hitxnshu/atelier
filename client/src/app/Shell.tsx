@@ -6,7 +6,7 @@ import { Avatar } from '../design-system/Avatar';
 import { Button } from '../design-system/Button';
 import { Skeleton } from '../design-system/Skeleton';
 import { ThemeToggle } from '../design-system/ThemeToggle';
-import { Toasts, toast } from '../design-system/Toast';
+import { toast } from '../design-system/Toast';
 import { fadeInFocus, setFocused, useFocusMode } from '../lib/focus';
 import { CommandPalette } from './CommandPalette';
 import { NewWorkspaceDialog } from './NewWorkspaceDialog';
@@ -134,7 +134,6 @@ export default function Shell() {
         onNewWorkspace={() => setCreating(true)}
       />
       <NewWorkspaceDialog open={creating} onOpenChange={setCreating} />
-      <Toasts />
     </div>
   );
 }

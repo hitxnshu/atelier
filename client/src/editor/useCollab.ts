@@ -1,3 +1,4 @@
+import type { PresenceUser } from '@atelier/shared';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { useEffect, useState } from 'react';
 import * as Y from 'yjs';
@@ -31,6 +32,10 @@ export function useCollab(documentId: string) {
   const [denied, setDenied] = useState(false);
   const [unsynced, setUnsynced] = useState(0);
   const [online, setOnline] = useState(navigator.onLine);
+  // What the server says this connection may do. It can change while the page is open, for
+  // example when an owner changes this person's role.
+  const [scope, setScope] = useState<'read-write' | 'readonly' | null>(null);
+  const [people, setPeople] = useState<PresenceUser[]>([]);
 
   useEffect(() => {
     // Created in an effect (not during render) so React's double-run in dev cannot leak a socket.
@@ -45,6 +50,10 @@ export function useCollab(documentId: string) {
         setConnection(status);
         if (status === 'connected') setEverConnected(true);
       },
+      onAuthenticated: ({ scope: granted }) => {
+        setDenied(false);
+        setScope(granted);
+      },
       onAuthenticationFailed: () => setDenied(true),
       onUnsyncedChanges: ({ number }) => setUnsynced(number),
     });
@@ -52,7 +61,26 @@ export function useCollab(documentId: string) {
     // place to publish it. Creating it during render would leak a socket in React's dev re-runs.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCollab({ ydoc, provider });
+
+    // Everyone with this document open, once each (one person may have several tabs).
+    // The server stamps `user` on every presence entry, so names here cannot be spoofed.
+    const awareness = provider.awareness;
+    const updatePeople = () => {
+      const seen = new Map<string, PresenceUser>();
+      for (const [clientId, state] of awareness?.getStates() ?? []) {
+        const user = (state as { user?: PresenceUser }).user;
+        if (clientId !== ydoc.clientID && user?.id) seen.set(user.id, user);
+      }
+      setPeople([...seen.values()]);
+    };
+    // WHY deferred: the caret extension sets our own awareness while TipTap builds the editor,
+    // which is during React's render. Updating state then would trip React's render-phase check.
+    let live = true;
+    const onChange = () => queueMicrotask(() => live && updatePeople());
+    awareness?.on('change', onChange);
     return () => {
+      live = false;
+      awareness?.off('change', onChange);
       provider.destroy();
       ydoc.destroy();
     };
@@ -86,5 +114,5 @@ export function useCollab(documentId: string) {
         : everConnected
           ? 'reconnecting'
           : 'connecting';
-  return { collab, status, saving: unsynced > 0 };
+  return { collab, status, saving: unsynced > 0, scope, people };
 }
