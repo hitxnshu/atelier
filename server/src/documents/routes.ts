@@ -1,8 +1,15 @@
-import { createDocumentSchema, updateDocumentSchema, type DocumentDTO } from '@atelier/shared';
+import {
+  createDocumentSchema,
+  updateDocumentSchema,
+  type DocumentDTO,
+  type SharedDocumentDTO,
+} from '@atelier/shared';
 import { Router, type Response } from 'express';
 import { userIdOf } from '../auth/requireAuth';
+import { revokeCollab } from '../collab/revoke';
 import { accessOf, requireDocumentRole, requireWorkspaceRole } from '../middleware/requireRole';
 import { DocumentModel, type DocumentDoc } from '../models/Document';
+import { ShareLink } from '../models/ShareLink';
 
 const toDTO = (d: DocumentDoc): DocumentDTO => ({
   id: d.id as string,
@@ -50,8 +57,20 @@ workspaceDocumentRoutes.post(
 /** Mounted at /api/documents */
 export const documentRoutes = Router();
 
+/** Documents opened through share links (guest access only). Declared before /:id. */
+documentRoutes.get('/shared', async (req, res) => {
+  const userId = userIdOf(req);
+  const docs = await DocumentModel.find({ 'guests.userId': userId }).sort({ updatedAt: -1 });
+  const documents: SharedDocumentDTO[] = docs.flatMap((d) => {
+    const guest = d.guests.find((g) => g.userId.equals(userId));
+    return guest ? [{ ...toDTO(d), role: guest.role }] : [];
+  });
+  res.json({ documents });
+});
+
 documentRoutes.get('/:id', requireDocumentRole('document:read'), (_req, res) => {
-  res.json({ document: toDTO(documentOf(res)), role: accessOf(res).role });
+  const { role, guest = false } = accessOf(res);
+  res.json({ document: toDTO(documentOf(res)), role, guest });
 });
 
 documentRoutes.patch('/:id', requireDocumentRole('document:update'), async (req, res) => {
@@ -62,6 +81,9 @@ documentRoutes.patch('/:id', requireDocumentRole('document:update'), async (req,
 });
 
 documentRoutes.delete('/:id', requireDocumentRole('document:delete'), async (_req, res) => {
-  await documentOf(res).deleteOne();
+  const doc = documentOf(res);
+  await doc.deleteOne();
+  await ShareLink.deleteMany({ documentId: doc._id });
+  revokeCollab([String(doc._id)]);
   res.status(204).end();
 });

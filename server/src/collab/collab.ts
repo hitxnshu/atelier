@@ -11,24 +11,34 @@
  * The server is just another replica. It never parses or rewrites content. It checks who may
  * connect, relays updates between clients, and saves the merged binary state to MongoDB.
  */
-import { can, objectIdSchema, type Role } from '@atelier/shared';
+import {
+  canOnDocument,
+  colorIndexFor,
+  objectIdSchema,
+  type PresenceUser,
+  type Role,
+} from '@atelier/shared';
 import { Database } from '@hocuspocus/extension-database';
 import { Hocuspocus } from '@hocuspocus/server';
+import { z } from 'zod';
 import { verifyAccess } from '../auth/tokens';
 import { logger } from '../lib/logger';
-import { roleOf } from '../middleware/requireRole';
+import { documentAccessOf } from '../middleware/requireRole';
 import { DocumentModel } from '../models/Document';
+import { User } from '../models/User';
 import { Workspace } from '../models/Workspace';
 
 export interface CollabContext {
   userId: string;
   role: Role;
+  guest: boolean;
+  user: PresenceUser;
 }
 
 /** Thrown to refuse a connection. The client only learns "permission denied". */
 const deny = (reason: string) => new Error(reason);
 
-async function authenticate(token: string, documentName: string) {
+async function authenticate(token: string, documentName: string): Promise<CollabContext> {
   // The access token is the same 15-minute JWT the REST API uses.
   let userId: string;
   try {
@@ -37,13 +47,29 @@ async function authenticate(token: string, documentName: string) {
     throw deny('invalid token');
   }
   if (!objectIdSchema.safeParse(documentName).success) throw deny('bad document id');
-  const doc = await DocumentModel.findById(documentName);
+  const [doc, user] = await Promise.all([
+    DocumentModel.findById(documentName),
+    User.findById(userId),
+  ]);
   const workspace = doc && (await Workspace.findById(doc.workspaceId));
-  const role = workspace ? roleOf(workspace, userId) : null;
+  // Same rule as REST: workspace role or share-link (guest) role, whichever is stronger.
+  const access = doc && user ? documentAccessOf(doc, workspace, userId) : null;
   // A missing document and a non-member look the same, so ids cannot be probed.
-  if (!role || !can(role, 'document:read')) throw deny('no access');
-  return { userId, role };
+  if (!user || !access || !canOnDocument(access, 'document:read')) throw deny('no access');
+  return {
+    userId,
+    ...access,
+    user: { id: userId, name: user.name, color: colorIndexFor(userId) },
+  };
 }
+
+/**
+ * The only awareness (presence) fields we pass on. Clients send their cursor; everything else
+ * is dropped, and `user` is always overwritten from the server-side context.
+ */
+const awarenessStateSchema = z.object({
+  cursor: z.object({ anchor: z.unknown(), head: z.unknown() }).nullable().optional(),
+});
 
 export function createCollab(options: { debounce?: number; maxDebounce?: number } = {}) {
   return new Hocuspocus<CollabContext>({
@@ -56,8 +82,31 @@ export function createCollab(options: { debounce?: number; maxDebounce?: number 
       const context = await authenticate(token, documentName);
       // Enforced by Hocuspocus itself: updates from a read-only connection are refused before
       // they touch the document, whatever the client's UI allows.
-      connectionConfig.readOnly = !can(context.role, 'document:update');
+      connectionConfig.readOnly = !canOnDocument(context, 'document:update');
       return context;
+    },
+    /**
+     * WHY presence is stamped here: awareness is free-form data relayed between clients, so a
+     * modified client could show itself as someone else, or move or erase other people's
+     * cursors. The server replaces `user` with the authenticated identity and drops changes to
+     * presence entries that belong to another connection.
+     */
+    async beforeHandleAwareness({ context, states, removedClients, document, connection }) {
+      if (!context || !connection) return; // server-internal update
+      const mine = document.getClients(connection);
+      const others = new Set<number>();
+      for (const c of document.getConnections())
+        if (c !== connection) for (const id of document.getClients(c)) others.add(id);
+      for (const [clientId, state] of states) {
+        const parsed = awarenessStateSchema.safeParse(state);
+        if ((others.has(clientId) && !mine.has(clientId)) || !parsed.success) {
+          states.delete(clientId);
+          continue;
+        }
+        states.set(clientId, { ...parsed.data, user: context.user });
+      }
+      for (const clientId of removedClients)
+        if (others.has(clientId) && !mine.has(clientId)) removedClients.delete(clientId);
     },
     extensions: [
       new Database({

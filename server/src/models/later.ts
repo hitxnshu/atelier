@@ -1,5 +1,4 @@
-/** Models defined now so the data design is complete, but first used on Days 3 to 5. */
-import { ROLES } from '@atelier/shared';
+/** Models defined now so the data design is complete, but first used on Days 4 and 5. */
 import { Schema, model } from 'mongoose';
 
 const id = Schema.Types.ObjectId;
@@ -28,15 +27,6 @@ export const Comment = model(
     },
     createdOnly,
   ),
-);
-export const ShareLink = model(
-  'ShareLink',
-  new Schema({
-    documentId: { type: id, required: true, index: true },
-    token: { type: String, required: true, unique: true },
-    role: { type: String, enum: ROLES, required: true },
-    expiresAt: { type: Date, default: null },
-  }),
 );
 export const Notification = model(
   'Notification',

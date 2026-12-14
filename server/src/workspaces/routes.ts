@@ -10,11 +10,19 @@ import {
 } from '@atelier/shared';
 import { Router } from 'express';
 import { userIdOf } from '../auth/requireAuth';
+import { revokeCollab } from '../collab/revoke';
 import { HttpError, conflict, notFound } from '../lib/httpError';
 import { accessOf, requireWorkspaceRole as role, roleOf } from '../middleware/requireRole';
 import { DocumentModel } from '../models/Document';
+import { ShareLink } from '../models/ShareLink';
 import { User } from '../models/User';
 import { Workspace, type WorkspaceDoc } from '../models/Workspace';
+
+/** Ids of every document in a workspace, for closing editor connections. */
+async function documentIdsOf(ws: WorkspaceDoc): Promise<string[]> {
+  const docs = await DocumentModel.find({ workspaceId: ws._id }).select('_id');
+  return docs.map((d) => String(d._id));
+}
 
 const toDTO = (ws: WorkspaceDoc, callerRole: Role): WorkspaceDTO => ({
   id: ws.id as string,
@@ -79,8 +87,11 @@ workspaceRoutes.patch('/:id', role('workspace:update'), async (req, res) => {
 
 workspaceRoutes.delete('/:id', role('workspace:delete'), async (_req, res) => {
   const { workspace } = accessOf(res);
+  const ids = await documentIdsOf(workspace);
   await DocumentModel.deleteMany({ workspaceId: workspace._id });
+  await ShareLink.deleteMany({ documentId: { $in: ids } });
   await workspace.deleteOne();
+  revokeCollab(ids);
   res.status(204).end();
 });
 
@@ -104,8 +115,11 @@ workspaceRoutes.patch('/:id/members/:userId', role('members:manage'), async (req
   const input = updateMemberSchema.parse(req.body);
   const member = findMember(workspace, req.params.userId);
   if (input.role !== 'owner') assertNotLastOwner(workspace, member.role);
+  const changed = member.role !== input.role;
   member.role = input.role;
   await workspace.save();
+  // Reconnecting re-checks access, so open editors pick up the new role at once.
+  if (changed) revokeCollab(await documentIdsOf(workspace), [String(member.userId)]);
   res.json({ members: await listMembers(workspace) });
 });
 
@@ -115,5 +129,6 @@ workspaceRoutes.delete('/:id/members/:userId', role('members:manage'), async (re
   assertNotLastOwner(workspace, member.role);
   workspace.members.splice(workspace.members.indexOf(member), 1);
   await workspace.save();
+  revokeCollab(await documentIdsOf(workspace), [String(member.userId)]);
   res.status(204).end();
 });

@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import mongoose from 'mongoose';
 import { createApp } from './app';
 import { createCollab, flushCollab } from './collab/collab';
+import { registerCollab } from './collab/revoke';
 import { attachCollab } from './collab/socket';
 import { env } from './config/env';
 import { logger } from './lib/logger';
@@ -14,6 +15,7 @@ async function main() {
   await User.init(); // wait for the unique email index before accepting signups
   const server = createServer(createApp());
   const collab = createCollab();
+  registerCollab(collab);
   const wss = attachCollab(server, collab);
   server.listen(env.PORT, () => logger.info(`listening on ${env.PORT}`));
 

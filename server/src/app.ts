@@ -9,6 +9,7 @@ import { authRoutes } from './auth/routes';
 import { env } from './config/env';
 import { documentRoutes, workspaceDocumentRoutes } from './documents/routes';
 import { notFound } from './lib/httpError';
+import { documentShareRoutes, shareRoutes } from './share/routes';
 import { logger } from './lib/logger';
 import { redis } from './lib/redis';
 import { errorHandler } from './middleware/errorHandler';
@@ -37,7 +38,8 @@ export function createApp(): Express {
   // Everything below needs a signed-in user.
   app.use('/api', requireAuth);
   app.use('/api/workspaces', workspaceDocumentRoutes, workspaceRoutes);
-  app.use('/api/documents', documentRoutes);
+  app.use('/api/documents', documentShareRoutes, documentRoutes);
+  app.use('/api/share', shareRoutes);
   app.use(() => {
     throw notFound('Route');
   });

@@ -7,13 +7,18 @@ import request from 'supertest';
 import WebSocket from 'ws';
 import * as Y from 'yjs';
 import { createCollab, flushCollab, type CollabContext } from '../src/collab/collab';
+import { registerCollab } from '../src/collab/revoke';
 import { attachCollab } from '../src/collab/socket';
+import * as encoding from 'lib0/encoding';
+import * as decoding from 'lib0/decoding';
 import { DocumentModel } from '../src/models/Document';
 import { signup, start, stop } from './helpers';
 
 type User = Awaited<ReturnType<typeof signup>>;
 let app: Express;
 let owner: User, editor: User, viewer: User, outsider: User;
+let wsId: string;
+const auth = (u: User) => ({ Authorization: `Bearer ${u.token}` });
 let docId: string;
 const open: HocuspocusProvider[] = [];
 
@@ -22,6 +27,7 @@ async function startCollab(debounce = 100) {
   const collab = createCollab({ debounce, maxDebounce: debounce * 5 });
   const http = createServer();
   const wss = attachCollab(http, collab);
+  registerCollab(collab); // lets REST routes close connections, as in production
   await new Promise<void>((done) => http.listen(0, done));
   const url = `ws://127.0.0.1:${(http.address() as AddressInfo).port}/collab`;
   return { collab, http, wss, url };
@@ -31,6 +37,7 @@ async function stopCollab(s: {
   http: Server;
   wss: WebSocket.Server;
 }) {
+  registerCollab(null);
   await flushCollab(s.collab);
   for (const c of s.wss.clients) c.terminate();
   s.wss.close();
@@ -39,7 +46,7 @@ async function stopCollab(s: {
 
 function connect(url: string, token: string, name = docId) {
   const document = new Y.Doc();
-  const events = { synced: false, denied: '' };
+  const events = { synced: false, denied: '', scopes: [] as string[] };
   // Jest has no browser WebSocket, so the socket uses the ws package. One socket per client.
   const websocketProvider = new HocuspocusProviderWebsocket({ url, WebSocketPolyfill: WebSocket });
   const provider = new HocuspocusProvider({
@@ -49,6 +56,9 @@ function connect(url: string, token: string, name = docId) {
     token,
     onSynced: () => {
       events.synced = true;
+    },
+    onAuthenticated: ({ scope }) => {
+      events.scopes.push(scope);
     },
     onAuthenticationFailed: ({ reason }) => {
       events.denied = reason || 'denied';
@@ -83,9 +93,8 @@ beforeAll(async () => {
     await signup(app),
     await signup(app),
   ];
-  const auth = (u: User) => ({ Authorization: `Bearer ${u.token}` });
   const ws = await request(app).post('/api/workspaces').set(auth(owner)).send({ name: 'W' });
-  const wsId = ws.body.workspace.id as string;
+  wsId = ws.body.workspace.id as string;
   for (const [u, role] of [
     [editor, 'editor'],
     [viewer, 'viewer'],
@@ -179,4 +188,138 @@ test("a viewer's edits are refused by the server", async () => {
   expect(o.text.toString()).not.toContain('HACKED');
   await stopCollab(s);
   expect(await savedText()).not.toContain('HACKED');
+});
+
+/** Adds a fresh user to the workspace with a role, for tests that change their access. */
+async function newMember(role: string) {
+  const u = await signup(app);
+  await request(app)
+    .post(`/api/workspaces/${wsId}/members`)
+    .set(auth(owner))
+    .send({ email: u.email, role })
+    .expect(201);
+  return u;
+}
+
+test('a removed member is disconnected at once and cannot reconnect', async () => {
+  const s = await startCollab();
+  const m = await newMember('editor');
+  const c = connect(s.url, m.token);
+  await until(() => c.events.synced);
+  await request(app).delete(`/api/workspaces/${wsId}/members/${m.id}`).set(auth(owner)).expect(204);
+  await until(() => c.events.denied !== '', 8000);
+  await stopCollab(s);
+});
+
+test('a role change applies to an open connection: editor to viewer becomes read-only', async () => {
+  const s = await startCollab();
+  const m = await newMember('editor');
+  const o = connect(s.url, owner.token);
+  const c = connect(s.url, m.token);
+  await until(() => o.events.synced && c.events.synced);
+  expect(c.events.scopes).toEqual(['read-write']);
+  await request(app)
+    .patch(`/api/workspaces/${wsId}/members/${m.id}`)
+    .set(auth(owner))
+    .send({ role: 'viewer' })
+    .expect(200);
+  await until(() => c.events.scopes.at(-1) === 'readonly', 8000);
+  await until(() => c.provider.isSynced);
+  c.text.insert(0, 'DEMOTED ');
+  o.text.insert(o.text.length, ' still-owner');
+  await until(() => c.text.toString().includes('still-owner'));
+  await new Promise((r) => setTimeout(r, 500));
+  expect(o.text.toString()).not.toContain('DEMOTED');
+  await stopCollab(s);
+});
+
+test('presence always shows the real user, whatever the client claims', async () => {
+  const s = await startCollab();
+  const a = connect(s.url, owner.token);
+  const b = connect(s.url, editor.token);
+  await until(() => a.events.synced && b.events.synced);
+  a.provider.setAwarenessField('user', { id: editor.id, name: 'Mallory', color: 1 });
+  a.provider.setAwarenessField('evil', 'x'.repeat(1000));
+  const aId = a.document.clientID;
+  await until(() => !!b.provider.awareness?.getStates().get(aId)?.user);
+  const seen = b.provider.awareness?.getStates().get(aId);
+  expect(seen?.user).toMatchObject({ id: owner.id, name: 'Test' });
+  expect(seen?.evil).toBeUndefined();
+  await stopCollab(s);
+});
+
+/** The Hocuspocus wire format, written by hand: what a modified client could send. */
+const frame = (doc: string, write: (e: encoding.Encoder) => void) => {
+  const e = encoding.createEncoder();
+  encoding.writeVarString(e, doc);
+  write(e);
+  return encoding.toUint8Array(e);
+};
+const AUTH = 2;
+const SYNC = 0;
+
+function rawClient(url: string) {
+  const socket = new WebSocket(url);
+  const scopes: string[] = [];
+  socket.on('message', (data: Buffer) => {
+    const d = decoding.createDecoder(new Uint8Array(data));
+    decoding.readVarString(d);
+    if (decoding.readVarUint(d) !== AUTH) return;
+    if (decoding.readVarUint(d) === 2) scopes.push(decoding.readVarString(d)); // Authenticated
+  });
+  return { socket, scopes, opened: new Promise((r) => socket.once('open', r)) };
+}
+
+function textUpdate(text: string) {
+  const y = new Y.Doc();
+  y.getText('t').insert(0, text);
+  return Y.encodeStateAsUpdate(y);
+}
+
+test('a hand-made WebSocket client with a viewer token cannot write', async () => {
+  const s = await startCollab();
+  const o = connect(s.url, owner.token);
+  await until(() => o.events.synced);
+  const before = o.text.toString();
+
+  // 1. No token at all: updates are queued until auth, then dropped with the socket.
+  const anon = rawClient(s.url);
+  await anon.opened;
+  anon.socket.send(
+    frame(docId, (e) => {
+      encoding.writeVarUint(e, SYNC);
+      encoding.writeVarUint(e, 2); // yjs update
+      encoding.writeVarUint8Array(e, textUpdate('ANON '));
+    }),
+  );
+
+  // 2. A viewer token: authenticated read-only, then both write paths are tried.
+  const v = rawClient(s.url);
+  await v.opened;
+  v.socket.send(
+    frame(docId, (e) => {
+      encoding.writeVarUint(e, AUTH);
+      encoding.writeVarUint(e, 0); // token
+      encoding.writeVarString(e, viewer.token);
+      encoding.writeVarString(e, '4.10.0');
+    }),
+  );
+  await until(() => v.scopes.length > 0);
+  expect(v.scopes).toEqual(['readonly']);
+  for (const step of [1, 2])
+    // sync step 2 and plain update
+    v.socket.send(
+      frame(docId, (e) => {
+        encoding.writeVarUint(e, SYNC);
+        encoding.writeVarUint(e, step);
+        encoding.writeVarUint8Array(e, textUpdate(`RAW${step} `));
+      }),
+    );
+
+  await new Promise((r) => setTimeout(r, 800));
+  expect(o.text.toString()).toBe(before);
+  anon.socket.close();
+  v.socket.close();
+  await stopCollab(s);
+  expect(await savedText()).toBe(before);
 });
