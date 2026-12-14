@@ -238,12 +238,15 @@ test('presence always shows the real user, whatever the client claims', async ()
   const a = connect(s.url, owner.token);
   const b = connect(s.url, editor.token);
   await until(() => a.events.synced && b.events.synced);
-  a.provider.setAwarenessField('user', { id: editor.id, name: 'Mallory', color: 1 });
+  a.provider.setAwarenessField('user', { id: editor.id, name: 'Mallory', color: 'red;}*{x' });
   a.provider.setAwarenessField('evil', 'x'.repeat(1000));
   const aId = a.document.clientID;
   await until(() => !!b.provider.awareness?.getStates().get(aId)?.user);
   const seen = b.provider.awareness?.getStates().get(aId);
   expect(seen?.user).toMatchObject({ id: owner.id, name: 'Test' });
+  // A real #rrggbb string: the TipTap cursor plugin silently draws nothing for anything else.
+  expect(seen?.user.color).toMatch(/^#[0-9a-f]{6}$/);
+  expect(seen?.user.slot).toBeGreaterThanOrEqual(1);
   expect(seen?.evil).toBeUndefined();
   await stopCollab(s);
 });

@@ -13,7 +13,7 @@
  */
 import {
   canOnDocument,
-  colorIndexFor,
+  presenceUserFor,
   objectIdSchema,
   type PresenceUser,
   type Role,
@@ -59,7 +59,7 @@ async function authenticate(token: string, documentName: string): Promise<Collab
   return {
     userId,
     ...access,
-    user: { id: userId, name: user.name, color: colorIndexFor(userId) },
+    user: presenceUserFor(userId, user.name),
   };
 }
 
