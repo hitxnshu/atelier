@@ -27,6 +27,7 @@ export const ACTIONS = [
   'document:update',
   'document:delete',
   'document:comment',
+  'document:share',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
@@ -42,9 +43,39 @@ const MIN_ROLE: Record<Action, Role> = {
   'document:update': 'editor',
   'document:delete': 'editor',
   'document:comment': 'commenter',
+  'document:share': 'owner',
 };
 
 export function can(role: Role | null | undefined, action: Action): boolean {
   if (!role) return false; // non-members can do nothing
   return ROLE_RANK[role] >= ROLE_RANK[MIN_ROLE[action]];
 }
+
+/** Roles a share link can grant. Never owner: only an owner makes owners, by email. */
+export const SHARE_ROLES = ['editor', 'commenter', 'viewer'] as const;
+export type ShareRole = (typeof SHARE_ROLES)[number];
+
+/**
+ * A person's access to one document. `guest` means it came only from a share link, not from
+ * being a member of the workspace.
+ */
+export interface DocumentAccess {
+  role: Role;
+  guest: boolean;
+}
+
+/**
+ * WHY guests are capped: a share link opens one document, not the workspace. A guest may read,
+ * edit or comment at their link's role, but never delete the document or share it further.
+ */
+const GUEST_ACTIONS: readonly Action[] = ['document:read', 'document:update', 'document:comment'];
+
+export function canOnDocument(access: DocumentAccess | null | undefined, action: Action): boolean {
+  if (!access) return false;
+  if (access.guest && !GUEST_ACTIONS.includes(action)) return false;
+  return can(access.role, action);
+}
+
+/** The stronger of two roles, so a member who also joined by link keeps the better one. */
+export const maxRole = (a: Role | null, b: Role | null): Role | null =>
+  !a ? b : !b ? a : ROLE_RANK[a] >= ROLE_RANK[b] ? a : b;

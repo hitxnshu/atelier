@@ -2,7 +2,7 @@
  * Shapes of JSON the API returns. The server maps Mongoose documents to
  * these so internal fields (passwordHash, ydocState, __v) never leak.
  */
-import type { Role } from './roles';
+import type { Role, ShareRole } from './roles';
 
 export interface UserDTO {
   id: string;
@@ -49,4 +49,25 @@ export interface ApiErrorBody {
     /** Field-level validation messages, keyed by field path. */
     fields?: Record<string, string>;
   };
+}
+
+export interface ShareLinkDTO {
+  id: string;
+  role: ShareRole;
+  expiresAt: string | null;
+  createdAt: string;
+  /** How many people joined through this link. */
+  joined: number;
+}
+
+/** What someone sees before joining through a link. */
+export interface ShareInviteDTO {
+  documentTitle: string;
+  role: ShareRole;
+  /** True if they can already open the document, as a member or an earlier guest. */
+  alreadyHasAccess: boolean;
+}
+
+export interface SharedDocumentDTO extends DocumentDTO {
+  role: Role;
 }
