@@ -7,7 +7,13 @@ import request from 'supertest';
 import WebSocket from 'ws';
 import * as Y from 'yjs';
 import { createCollab, flushCollab, type CollabContext } from '../src/collab/collab';
-import { registerCollab } from '../src/collab/revoke';
+import {
+  REVOKE_CHANNEL,
+  handleRevokeMessage,
+  registerCollab,
+  startRevokeBus,
+} from '../src/collab/revoke';
+import { redis } from '../src/lib/redis';
 import { attachCollab } from '../src/collab/socket';
 import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
@@ -209,6 +215,30 @@ test('a removed member is disconnected at once and cannot reconnect', async () =
   await request(app).delete(`/api/workspaces/${wsId}/members/${m.id}`).set(auth(owner)).expect(204);
   await until(() => c.events.denied !== '', 8000);
   await stopCollab(s);
+});
+
+test('a revocation published by another server process closes the socket here', async () => {
+  const s = await startCollab();
+  const stopBus = await startRevokeBus();
+  try {
+    const m = await newMember('editor');
+    const c = connect(s.url, m.token);
+    await until(() => c.events.synced);
+    // What another process sends when the REST request that changed access landed there.
+    const message = { from: 'another-process', documentIds: [docId], userIds: [m.id] };
+    await redis.publish(REVOKE_CHANNEL, JSON.stringify(message));
+    // Closed, then reconnected and authenticated again (access itself did not change here).
+    await until(() => c.events.scopes.length === 2, 8000);
+  } finally {
+    await stopBus();
+    await stopCollab(s);
+  }
+});
+
+test('malformed revoke messages are ignored', () => {
+  expect(handleRevokeMessage('not json')).toBe(0);
+  expect(handleRevokeMessage(JSON.stringify({ from: 'x', documentIds: ['$where'] }))).toBe(0);
+  expect(handleRevokeMessage(JSON.stringify({ documentIds: [docId] }))).toBe(0);
 });
 
 test('a role change applies to an open connection: editor to viewer becomes read-only', async () => {
