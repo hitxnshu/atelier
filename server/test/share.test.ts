@@ -1,5 +1,6 @@
 import type { Express } from 'express';
 import request from 'supertest';
+import { migrateIndexes } from '../src/models/migrate';
 import { ShareLink } from '../src/models/ShareLink';
 import { signup, start, stop } from './helpers';
 
@@ -117,4 +118,17 @@ test('deleting the document removes its links', async () => {
   await as(owner, 'delete', `/documents/${docId}`).expect(204);
   await as(guest, 'get', `/share/${token}`).expect(404);
   expect(await ShareLink.countDocuments({ documentId: docId })).toBe(0);
+});
+
+test('a stale unique token index from the old schema is dropped, so many links can exist', async () => {
+  // Recreate the Day 1 placeholder index that broke the second link in a real database.
+  await ShareLink.collection.createIndex({ token: 1 }, { unique: true });
+  await migrateIndexes();
+  const names = (await ShareLink.collection.indexes()).map((i) => i.name);
+  expect(names).not.toContain('token_1');
+  // The previous test deleted the shared document, so use a fresh one.
+  docId = (await as(owner, 'post', `/workspaces/${wsId}/documents`).send({ title: 'Two' })).body
+    .document.id;
+  await makeLink('viewer');
+  await makeLink('editor');
 });

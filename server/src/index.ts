@@ -7,12 +7,12 @@ import { attachCollab } from './collab/socket';
 import { env } from './config/env';
 import { logger } from './lib/logger';
 import { redis } from './lib/redis';
-import { User } from './models/User';
+import { migrateIndexes } from './models/migrate';
 import './models/later';
 
 async function main() {
   await Promise.all([mongoose.connect(env.MONGO_URI), redis.connect()]);
-  await User.init(); // wait for the unique email index before accepting signups
+  await migrateIndexes();
   const server = createServer(createApp());
   const collab = createCollab();
   registerCollab(collab);
