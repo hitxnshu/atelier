@@ -1,15 +1,13 @@
 import type { PresenceUser } from '@atelier/shared';
-import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
-import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useEffect } from 'react';
-import StarterKit from '@tiptap/starter-kit';
 import { fadeInFocus, setFocused, useFocusMode } from '../lib/focus';
 import { presenceColor } from '../design-system/Avatar';
 import './cursors.css';
 import './editor.css';
+import { contentExtensions } from './extensions';
 import { Toolbar } from './Toolbar';
 import type { Collab } from './useCollab';
 
@@ -38,10 +36,7 @@ export function Editor({ collab, editable, me }: Props) {
   const editor = useEditor({
     editable,
     extensions: [
-      // Yjs keeps its own undo history (only your own changes), so TipTap's must be off.
-      StarterKit.configure({ undoRedo: false }),
-      // The editor's content IS the shared Y.Doc: every keystroke becomes a Yjs update.
-      Collaboration.configure({ document: collab.ydoc }),
+      ...contentExtensions(collab.ydoc),
       // Live cursors travel as Yjs awareness (presence) data, never as document content.
       CollaborationCaret.configure({
         provider: collab.provider,
@@ -52,8 +47,6 @@ export function Editor({ collab, editable, me }: Props) {
           style: `--caret-color: ${presenceColor(user.slot ?? 1)}`,
         }),
       }),
-      TaskList,
-      TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder: editable ? 'Start writing…' : 'Nothing here yet.' }),
     ],
     editorProps: {

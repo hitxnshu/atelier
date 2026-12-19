@@ -21,6 +21,9 @@ import { OfflineBanner } from '../editor/OfflineBanner';
 import { Presence } from '../editor/Presence';
 import { StatusPill } from '../editor/StatusPill';
 import { useCollab } from '../editor/useCollab';
+import { HistoryPanel, versionTitle } from '../history/HistoryPanel';
+import { PreviewEditor } from '../history/PreviewEditor';
+import { useVersionPreview } from '../history/useVersionPreview';
 import { fadeInFocus, setFocused, useFocusMode } from '../lib/focus';
 
 export default function DocumentPage() {
@@ -62,6 +65,10 @@ function Page({ document: doc, access, onAccessChange }: PageProps) {
   const [title, setTitle] = useState(doc.title);
   const saved = useRef(doc.title);
   const [confirming, setConfirming] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [confirmRestore, setConfirmRestore] = useState(false);
+  const [historyKey, setHistoryKey] = useState(0);
+  const preview = useVersionPreview(doc.id);
   const user = useAuth((s) => s.user);
   const { collab, status, saving, scope, people, localCopy } = useCollab(doc.id, user?.id ?? '');
   // Before the server answers, follow the REST role. After, follow the live connection, which
@@ -104,8 +111,27 @@ function Page({ document: doc, access, onAccessChange }: PageProps) {
     }
   }
 
+  async function restore() {
+    const version = preview.selected;
+    if (!version) return;
+    setConfirmRestore(false);
+    try {
+      await api(`/documents/${doc.id}/versions/${version.id}/restore`, { method: 'POST' });
+      preview.select(null);
+      setHistoryKey((k) => k + 1);
+      toast.success('Restored. Everyone now sees this version.');
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
   return (
-    <article className="mx-auto max-w-[720px]">
+    <article
+      className={`mx-auto max-w-[720px] transition-[margin] duration-500 ease-[var(--ease-calm)] motion-reduce:transition-none ${
+        // Make room for the history panel on wide screens; on small ones it overlays.
+        historyOpen ? 'min-[1100px]:mr-[25rem]' : ''
+      }`}
+    >
       <title>{`${title || 'Untitled'} · Atelier`}</title>
       <div className={`mb-10 flex items-center justify-between gap-3 ${fadeInFocus(focused)}`}>
         <Link
@@ -117,6 +143,17 @@ function Page({ document: doc, access, onAccessChange }: PageProps) {
         <div className="flex items-center gap-2">
           <Presence people={others} />
           <StatusPill status={status} saving={saving} />
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={historyOpen}
+            onClick={() => {
+              setHistoryOpen((open) => !open);
+              preview.select(null);
+            }}
+          >
+            History
+          </Button>
           {canOnDocument(access, 'document:share') && (
             <Popover
               label="Share"
@@ -161,7 +198,31 @@ function Page({ document: doc, access, onAccessChange }: PageProps) {
         </h1>
       )}
       <OfflineBanner status={status} saving={saving} localCopy={localCopy} />
-      <div className="mt-8">
+      {preview.selected && (
+        <div
+          role="status"
+          className="mt-8 flex flex-wrap items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 text-sm"
+        >
+          <span className="mr-auto">
+            Previewing <strong className="font-medium">{versionTitle(preview.selected)}</strong>
+          </span>
+          {canEdit && (
+            <Button size="sm" onClick={() => setConfirmRestore(true)}>
+              Restore this version
+            </Button>
+          )}
+          <Button variant="secondary" size="sm" onClick={() => preview.select(null)}>
+            Back to current
+          </Button>
+        </div>
+      )}
+      {preview.selected && (
+        <div className="mt-8">
+          {preview.bytes ? <PreviewEditor state={preview.bytes} /> : <Skeleton className="h-40" />}
+        </div>
+      )}
+      {/* Kept mounted while previewing, so the live editor keeps its place and connection. */}
+      <div className="mt-8" hidden={!!preview.selected}>
         {status === 'denied' ? (
           <p className="text-muted">You no longer have access to this document.</p>
         ) : collab ? (
@@ -174,6 +235,32 @@ function Page({ document: doc, access, onAccessChange }: PageProps) {
           <Skeleton className="h-40" />
         )}
       </div>
+      {historyOpen && (
+        <HistoryPanel
+          documentId={doc.id}
+          canSave={canEdit}
+          selected={preview.selected}
+          onSelect={preview.select}
+          onClose={() => {
+            setHistoryOpen(false);
+            preview.select(null);
+          }}
+          refreshKey={historyKey}
+        />
+      )}
+      <Dialog
+        open={confirmRestore}
+        onOpenChange={setConfirmRestore}
+        title="Restore this version?"
+        description="Everyone's editor changes to this version right away. The current text is saved as a version first, so you can undo this."
+      >
+        <div className="flex justify-end gap-3">
+          <Button variant="secondary" onClick={() => setConfirmRestore(false)}>
+            Cancel
+          </Button>
+          <Button onClick={() => void restore()}>Restore</Button>
+        </div>
+      </Dialog>
       <Dialog
         open={confirming}
         onOpenChange={setConfirming}
