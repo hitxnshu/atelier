@@ -1,4 +1,4 @@
-import type { PresenceUser } from '@atelier/shared';
+import { ACCESS_CHANGED_SIGNAL, type PresenceUser } from '@atelier/shared';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { useEffect, useState } from 'react';
 import * as Y from 'yjs';
@@ -56,6 +56,20 @@ export function useCollab(documentId: string) {
       },
       onAuthenticationFailed: () => setDenied(true),
       onUnsyncedChanges: ({ number }) => setUnsynced(number),
+      // The server says our access changed: reconnect now, so it can decide afresh (refuse us,
+      // or let us back in with the new role) instead of us typing into a closing connection.
+      onStateless: ({ payload }) => {
+        if (payload !== ACCESS_CHANGED_SIGNAL) return;
+        // What the provider does for a socket that will not close (its "forced" close): drop
+        // this socket and handle it as closed, so it reconnects after its usual delay.
+        // Not disconnect(): that also turns off reconnecting.
+        const socket = provider.configuration.websocketProvider;
+        socket.webSocket?.close();
+        socket.onClose({
+          event: new CloseEvent('close', { code: 4003, reason: 'Access changed' }),
+        });
+        provider.onClose(); // forget the old sync and other people's presence
+      },
     });
     // The provider is an outside connection owned by this effect, so the effect is the right
     // place to publish it. Creating it during render would leak a socket in React's dev re-runs.

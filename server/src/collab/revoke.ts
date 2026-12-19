@@ -16,6 +16,7 @@
  * subscribes and closes its own matching sockets.
  */
 import { randomUUID } from 'node:crypto';
+import { ACCESS_CHANGED_SIGNAL } from '@atelier/shared';
 import type { Hocuspocus } from '@hocuspocus/server';
 import { z } from 'zod';
 import { logger } from '../lib/logger';
@@ -59,6 +60,8 @@ function closeLocal(documentIds: string[], userIds?: string[]): number {
       const context = connection.context as CollabContext | undefined;
       if (userIds && (!context || !userIds.includes(context.userId))) continue;
       const socket = connection.webSocket;
+      // Tells the browser to reconnect now, even if a proxy delays the close below.
+      connection.sendStateless(ACCESS_CHANGED_SIGNAL);
       socket.close(ACCESS_CHANGED.code, ACCESS_CHANGED.reason);
       // Our sockets come from the ws package (socket.ts), which can drop the connection outright.
       if ('terminate' in socket && typeof socket.terminate === 'function') {

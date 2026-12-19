@@ -1,5 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { ACCESS_CHANGED_SIGNAL } from '@atelier/shared';
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
 import type { Hocuspocus } from '@hocuspocus/server';
 import type { Express } from 'express';
@@ -53,7 +54,12 @@ async function stopCollab(s: {
 
 function connect(url: string, token: string, name = docId) {
   const document = new Y.Doc();
-  const events = { synced: false, denied: '', scopes: [] as string[] };
+  const events = {
+    stateless: [] as string[],
+    synced: false,
+    denied: '',
+    scopes: [] as string[],
+  };
   // Jest has no browser WebSocket, so the socket uses the ws package. One socket per client.
   const websocketProvider = new HocuspocusProviderWebsocket({ url, WebSocketPolyfill: WebSocket });
   const provider = new HocuspocusProvider({
@@ -66,6 +72,9 @@ function connect(url: string, token: string, name = docId) {
     },
     onAuthenticated: ({ scope }) => {
       events.scopes.push(scope);
+    },
+    onStateless: ({ payload }) => {
+      events.stateless.push(payload);
     },
     onAuthenticationFailed: ({ reason }) => {
       events.denied = reason || 'denied';
@@ -232,6 +241,24 @@ test('revocation still lands at once when a proxy swallows the close frame', asy
       .expect(204);
     // Well under the 15s keep-alive: only dropping the TCP connection gets through this proxy.
     await until(() => c.events.denied !== '', 4000);
+  } finally {
+    await proxy.stop();
+    await stopCollab(s);
+  }
+}, 15_000);
+
+test('behind a proxy that holds the browser open, the browser is still told at once', async () => {
+  const s = await startCollab();
+  const proxy = await startCloseEatingProxy(Number(new URL(s.url).port), { holdClient: true });
+  try {
+    const m = await newMember('editor');
+    const c = connect(`ws://127.0.0.1:${proxy.port}/collab`, m.token);
+    await until(() => c.events.synced);
+    await request(app)
+      .delete(`/api/workspaces/${wsId}/members/${m.id}`)
+      .set(auth(owner))
+      .expect(204);
+    await until(() => c.events.stateless.includes(ACCESS_CHANGED_SIGNAL), 2000);
   } finally {
     await proxy.stop();
     await stopCollab(s);

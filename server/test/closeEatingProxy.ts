@@ -7,6 +7,8 @@ import { createServer, connect, type Socket } from 'node:net';
  */
 export function startCloseEatingProxy(
   targetPort: number,
+  // Like Render: keep the client's side open after the server has dropped its end.
+  { holdClient = false } = {},
 ): Promise<{ port: number; stop: () => Promise<void> }> {
   const sockets = new Set<Socket>();
   const server = createServer((client) => {
@@ -48,7 +50,9 @@ export function startCloseEatingProxy(
       client.destroy();
       upstream.destroy();
     };
-    upstream.on('close', drop);
+    upstream.on('close', () => {
+      if (!holdClient) drop();
+    });
     client.on('close', drop);
     upstream.on('error', drop);
     client.on('error', drop);
