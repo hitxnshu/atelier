@@ -18,6 +18,7 @@ import { attachCollab } from '../src/collab/socket';
 import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
 import { DocumentModel } from '../src/models/Document';
+import { startCloseEatingProxy } from './closeEatingProxy';
 import { signup, start, stop } from './helpers';
 
 type User = Awaited<ReturnType<typeof signup>>;
@@ -217,6 +218,26 @@ test('a removed member is disconnected at once and cannot reconnect', async () =
   await stopCollab(s);
 });
 
+test('revocation still lands at once when a proxy swallows the close frame', async () => {
+  const s = await startCollab();
+  const port = Number(new URL(s.url).port);
+  const proxy = await startCloseEatingProxy(port);
+  try {
+    const m = await newMember('editor');
+    const c = connect(`ws://127.0.0.1:${proxy.port}/collab`, m.token);
+    await until(() => c.events.synced);
+    await request(app)
+      .delete(`/api/workspaces/${wsId}/members/${m.id}`)
+      .set(auth(owner))
+      .expect(204);
+    // Well under the 15s keep-alive: only dropping the TCP connection gets through this proxy.
+    await until(() => c.events.denied !== '', 4000);
+  } finally {
+    await proxy.stop();
+    await stopCollab(s);
+  }
+}, 15_000);
+
 test('a revocation published by another server process closes the socket here', async () => {
   const s = await startCollab();
   const stopBus = await startRevokeBus();
@@ -233,7 +254,7 @@ test('a revocation published by another server process closes the socket here', 
     await stopBus();
     await stopCollab(s);
   }
-});
+}, 15_000);
 
 test('malformed revoke messages are ignored', () => {
   expect(handleRevokeMessage('not json')).toBe(0);

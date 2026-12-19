@@ -7,8 +7,12 @@
  * access any more) or comes back with their new role (for example read-only). One code path
  * decides access, whether connecting for the first time or after a change.
  *
- * WHY Redis pub/sub: the REST request that changes access can reach a different server process
- * from the one holding the person's WebSocket (seen in production on Day 3). Every process
+ * WHY terminate after closing: on Render, the proxy in front of the server did not pass our close
+ * frame on, so the browser only noticed when keep-alive pings failed, about 17 seconds later.
+ * Dropping the TCP connection shortly after the close frame forces the proxy to drop the client.
+ *
+ * WHY Redis pub/sub: with several server processes (Day 5), the REST request that changes access
+ * can reach a different process from the one holding the person's WebSocket. Every process
  * subscribes and closes its own matching sockets.
  */
 import { randomUUID } from 'node:crypto';
@@ -21,6 +25,8 @@ import type { CollabContext } from './collab';
 /** WebSocket close code meaning "your access changed, reconnect to find out". */
 export const ACCESS_CHANGED = { code: 4003, reason: 'Access changed' };
 export const REVOKE_CHANNEL = 'collab:revoke';
+/** How long a closed socket may wait for the browser's close reply before it is dropped. */
+export const CLOSE_GRACE_MS = 500;
 
 /** Identifies this process, so it skips its own messages (it already closed its sockets). */
 const INSTANCE_ID = randomUUID();
@@ -52,7 +58,13 @@ function closeLocal(documentIds: string[], userIds?: string[]): number {
     for (const connection of doc.getConnections()) {
       const context = connection.context as CollabContext | undefined;
       if (userIds && (!context || !userIds.includes(context.userId))) continue;
-      connection.webSocket.close(ACCESS_CHANGED.code, ACCESS_CHANGED.reason);
+      const socket = connection.webSocket;
+      socket.close(ACCESS_CHANGED.code, ACCESS_CHANGED.reason);
+      // Our sockets come from the ws package (socket.ts), which can drop the connection outright.
+      if ('terminate' in socket && typeof socket.terminate === 'function') {
+        const drop = socket.terminate.bind(socket) as () => void;
+        setTimeout(drop, CLOSE_GRACE_MS).unref();
+      }
       closed++;
     }
   }
