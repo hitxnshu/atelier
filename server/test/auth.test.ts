@@ -81,3 +81,11 @@ test('login is rate limited after 10 tries', async () => {
   for (let i = 0; i < 10; i++) await post('login', ip).send(body).expect(401);
   await post('login', ip).send(body).expect(429);
 }, 30_000);
+
+test('one IP cannot spray passwords across many accounts', async () => {
+  const ip = randomIp();
+  // A different email each time, so only the per-IP limit can stop it.
+  for (let i = 0; i < 100; i++)
+    await post('login', ip).send({ email: randomEmail(), password: 'wrong' }).expect(401);
+  await post('login', ip).send({ email: randomEmail(), password: 'wrong' }).expect(429);
+}, 120_000);

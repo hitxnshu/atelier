@@ -7,7 +7,12 @@ import {
 import { Router, type Response } from 'express';
 import { userIdOf } from '../auth/requireAuth';
 import { revokeCollab } from '../collab/revoke';
-import { accessOf, requireDocumentRole, requireWorkspaceRole } from '../middleware/requireRole';
+import {
+  accessOf,
+  activeGuestEntry,
+  requireDocumentRole,
+  requireWorkspaceRole,
+} from '../middleware/requireRole';
 import { DocumentModel, type DocumentDoc } from '../models/Document';
 import { ShareLink } from '../models/ShareLink';
 
@@ -62,7 +67,7 @@ documentRoutes.get('/shared', async (req, res) => {
   const userId = userIdOf(req);
   const docs = await DocumentModel.find({ 'guests.userId': userId }).sort({ updatedAt: -1 });
   const documents: SharedDocumentDTO[] = docs.flatMap((d) => {
-    const guest = d.guests.find((g) => g.userId.equals(userId));
+    const guest = activeGuestEntry(d, userId);
     return guest ? [{ ...toDTO(d), role: guest.role }] : [];
   });
   res.json({ documents });

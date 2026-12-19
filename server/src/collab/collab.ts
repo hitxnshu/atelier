@@ -67,8 +67,11 @@ async function authenticate(token: string, documentName: string): Promise<Collab
  * The only awareness (presence) fields we pass on. Clients send their cursor; everything else
  * is dropped, and `user` is always overwritten from the server-side context.
  */
+// A Yjs relative position as JSON: a few small ids. Bounded, because every update is relayed
+// to every collaborator; anyone who can read could otherwise broadcast megabytes per keystroke.
+const relativePosition = z.unknown().refine((v) => JSON.stringify(v ?? null).length <= 512);
 const awarenessStateSchema = z.object({
-  cursor: z.object({ anchor: z.unknown(), head: z.unknown() }).nullable().optional(),
+  cursor: z.object({ anchor: relativePosition, head: relativePosition }).nullable().optional(),
 });
 
 export function createCollab(options: { debounce?: number; maxDebounce?: number } = {}) {

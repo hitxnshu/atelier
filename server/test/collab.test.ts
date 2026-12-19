@@ -302,6 +302,26 @@ test('presence always shows the real user, whatever the client claims', async ()
   await stopCollab(s);
 });
 
+test('oversized cursor data is not relayed to other people', async () => {
+  const s = await startCollab();
+  const a = connect(s.url, viewer.token);
+  const b = connect(s.url, owner.token);
+  try {
+    await until(() => a.events.synced && b.events.synced);
+    const aId = a.document.clientID;
+    const huge = { type: null, tname: 'x'.repeat(100_000), item: null, assoc: 0 };
+    a.provider.setAwarenessField('cursor', { anchor: huge, head: huge });
+    await new Promise((r) => setTimeout(r, 500));
+    expect(b.provider.awareness?.getStates().get(aId)?.cursor).toBeUndefined();
+    // A normal-sized cursor still gets through.
+    const small = { type: null, tname: 'default', item: null, assoc: 0 };
+    a.provider.setAwarenessField('cursor', { anchor: small, head: small });
+    await until(() => !!b.provider.awareness?.getStates().get(aId)?.cursor);
+  } finally {
+    await stopCollab(s);
+  }
+});
+
 /** The Hocuspocus wire format, written by hand: what a modified client could send. */
 const frame = (doc: string, write: (e: encoding.Encoder) => void) => {
   const e = encoding.createEncoder();

@@ -9,6 +9,7 @@ import { authRoutes } from './auth/routes';
 import { env } from './config/env';
 import { documentRoutes, workspaceDocumentRoutes } from './documents/routes';
 import { notFound } from './lib/httpError';
+import { redactShareTokens } from './lib/redact';
 import { documentShareRoutes, shareRoutes } from './share/routes';
 import { logger } from './lib/logger';
 import { redis } from './lib/redis';
@@ -19,7 +20,16 @@ import { workspaceRoutes } from './workspaces/routes';
 export function createApp(): Express {
   const app = express();
   app.set('trust proxy', env.TRUST_PROXY);
-  app.use(pinoHttp({ logger }));
+  app.use(
+    pinoHttp({
+      logger,
+      // WHY: a share token in the URL is a working link to the document. Only its hash is stored,
+      // so the logs must not keep the raw token either.
+      serializers: {
+        req: (req: { url?: string }) => ({ ...req, url: redactShareTokens(req.url) }),
+      },
+    }),
+  );
   app.use(helmet());
   app.use(cors({ origin: env.CLIENT_ORIGIN, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
@@ -31,7 +41,8 @@ export function createApp(): Express {
       up(mongoose.connection.db?.command({ ping: 1 }) ?? Promise.reject(new Error('no db'))),
       up(redis.ping()),
     ]);
-    res.status(mongo && cache ? 200 : 503).json({ mongo, redis: cache });
+    const commit = env.RENDER_GIT_COMMIT?.slice(0, 7) ?? null;
+    res.status(mongo && cache ? 200 : 503).json({ mongo, redis: cache, commit });
   });
 
   app.use('/api/auth', authRoutes());

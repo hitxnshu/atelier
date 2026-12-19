@@ -1,7 +1,6 @@
 import {
   can,
   canOnDocument,
-  maxRole,
   objectIdSchema,
   type Action,
   type DocumentAccess,
@@ -16,9 +15,20 @@ import { Workspace, type WorkspaceDoc } from '../models/Workspace';
 export const roleOf = (ws: WorkspaceDoc, userId: string): Role | null =>
   ws.members.find((m) => m.userId.equals(userId))?.role ?? null;
 
+/** This person's share-link entry on the document, unless there is none or it has expired. */
+export function activeGuestEntry(doc: DocumentDoc, userId: string) {
+  const entry = doc.guests.find((g) => g.userId.equals(userId));
+  if (!entry || (entry.expiresAt && entry.expiresAt.getTime() <= Date.now())) return null;
+  return entry;
+}
+
 /**
- * Access to one document: the stronger of the workspace role and any share-link (guest) role.
- * Used by REST and by the collaboration server, so both always agree.
+ * Access to one document. Used by REST and by the collaboration server, so both always agree.
+ *
+ * WHY one source, never a mix: a member's access comes only from their workspace role. Mixing in
+ * a guest role (say, an editor link plus viewer membership) would give "editor, not a guest",
+ * which can delete the document although neither source allows it. Members never keep guest
+ * entries (they are removed on joining), and an expired guest entry gives nothing.
  */
 export function documentAccessOf(
   doc: DocumentDoc,
@@ -26,10 +36,9 @@ export function documentAccessOf(
   userId: string,
 ): DocumentAccess | null {
   const member = workspace ? roleOf(workspace, userId) : null;
-  const guest = doc.guests.find((g) => g.userId.equals(userId))?.role ?? null;
-  const role = maxRole(member, guest);
-  // guest is true only when the link is the sole source of access.
-  return role ? { role, guest: !member } : null;
+  if (member) return { role: member, guest: false };
+  const entry = activeGuestEntry(doc, userId);
+  return entry ? { role: entry.role, guest: true } : null;
 }
 
 async function authorize(workspaceId: unknown, userId: string, action: Action) {

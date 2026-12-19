@@ -21,6 +21,8 @@ const schema = z
     // Not z.coerce.boolean(): that turns the string "false" into true.
     COOKIE_SECURE: z.enum(['true', 'false']).transform((v) => v === 'true'),
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+    // Set by Render on every deploy. Reported by /api/health so a deploy can be confirmed.
+    RENDER_GIT_COMMIT: z.string().optional(),
   })
   // Different secrets mean a refresh token can never be accepted as an access token.
   .refine((e) => e.JWT_ACCESS_SECRET !== e.JWT_REFRESH_SECRET, {

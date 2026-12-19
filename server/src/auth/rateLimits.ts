@@ -38,5 +38,15 @@ function ipAndEmail(req: Request): string {
 /** A function, because RedisStore talks to Redis as soon as it is created. */
 export const createAuthLimiters = () => ({
   credentials: limiter('cred', 10, ipAndEmail),
+  // WHY a second, IP-only limit: the one above is per email, so one IP could still try 10
+  // passwords against every account.
+  credentialsPerIp: limiter('cred-ip', 100, ip),
   refresh: limiter('refresh', 60, ip),
 });
+
+/**
+ * Adding a member answers "no account uses that email", and anyone can own a workspace. Capping
+ * adds per user stops that being used to test thousands of emails.
+ */
+export const createMemberAddLimiter = () =>
+  limiter('member-add', 30, (req) => req.userId ?? ip(req));

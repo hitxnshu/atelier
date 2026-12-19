@@ -42,7 +42,7 @@ export function authRoutes(): Router {
   const router = Router();
   const limits = createAuthLimiters();
 
-  router.post('/signup', limits.credentials, async (req, res) => {
+  router.post('/signup', limits.credentialsPerIp, limits.credentials, async (req, res) => {
     const input = signupSchema.parse(req.body);
     // bcrypt ignores everything past 72 BYTES; the schema counts characters.
     if (Buffer.byteLength(input.password) > 72)
@@ -61,7 +61,7 @@ export function authRoutes(): Router {
     }
   });
 
-  router.post('/login', limits.credentials, async (req, res) => {
+  router.post('/login', limits.credentialsPerIp, limits.credentials, async (req, res) => {
     const input = loginSchema.parse(req.body);
     const user = await User.findOne({ email: input.email }).select('+passwordHash');
     const ok = await bcrypt.compare(input.password, user?.passwordHash ?? (await dummyHash));

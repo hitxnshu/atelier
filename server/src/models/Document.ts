@@ -8,6 +8,9 @@ const guestSchema = new Schema(
     role: { type: String, enum: SHARE_ROLES, required: true },
     // Which link let them in, so revoking that link removes them.
     linkId: { type: Schema.Types.ObjectId, ref: 'ShareLink', required: true },
+    // Copied from the link when they joined. WHY: an expiring link must end access for people
+    // who already joined, not only stop new joins. null means no end date.
+    expiresAt: { type: Date, default: null },
   },
   { _id: false },
 );

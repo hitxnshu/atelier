@@ -1,5 +1,7 @@
 import type { Express } from 'express';
 import request from 'supertest';
+import { redactShareTokens } from '../src/lib/redact';
+import { DocumentModel } from '../src/models/Document';
 import { migrateIndexes } from '../src/models/migrate';
 import { ShareLink } from '../src/models/ShareLink';
 import { signup, start, stop } from './helpers';
@@ -131,4 +133,78 @@ test('a stale unique token index from the old schema is dropped, so many links c
     .document.id;
   await makeLink('viewer');
   await makeLink('editor');
+});
+
+/** A fresh document in the shared workspace, so these tests do not depend on earlier ones. */
+async function freshDoc(title: string) {
+  docId = (await as(owner, 'post', `/workspaces/${wsId}/documents`).send({ title })).body.document
+    .id;
+  return docId;
+}
+
+test('when a link expires, people who already joined through it lose access too', async () => {
+  const id = await freshDoc('Expiring');
+  const u = await signup(app);
+  const { token } = await makeLink('editor', 1);
+  await as(u, 'post', `/share/${token}/accept`).expect(200);
+  await as(u, 'get', `/documents/${id}`).expect(200);
+  // A day later: move both the link and the entry copied from it into the past.
+  const past = new Date(Date.now() - 1000);
+  await ShareLink.updateMany({ documentId: id }, { expiresAt: past });
+  await DocumentModel.updateOne({ _id: id }, { $set: { 'guests.$[].expiresAt': past } });
+  await as(u, 'get', `/documents/${id}`).expect(403);
+  expect((await as(u, 'get', '/documents/shared').expect(200)).body.documents).toHaveLength(0);
+});
+
+test('a join that races a revoke is undone, so no orphaned guest remains', async () => {
+  const id = await freshDoc('Race');
+  const u = await signup(app);
+  const { token } = await makeLink('editor');
+  // Pretend the owner revoked the link after accept found it, before it finished.
+  const spy = jest.spyOn(ShareLink, 'exists').mockResolvedValueOnce(null);
+  try {
+    await as(u, 'post', `/share/${token}/accept`).expect(404);
+  } finally {
+    spy.mockRestore();
+  }
+  const doc = await DocumentModel.findById(id);
+  expect(doc?.guests.some((g) => g.userId.equals(u.id))).toBe(false);
+  await as(u, 'get', `/documents/${id}`).expect(403);
+});
+
+test('a guest who is then added as a viewer member gets viewer rights only', async () => {
+  const id = await freshDoc('Mixed');
+  const u = await signup(app);
+  const { token } = await makeLink('editor');
+  await as(u, 'post', `/share/${token}/accept`).expect(200);
+  await as(owner, 'post', `/workspaces/${wsId}/members`)
+    .send({ email: u.email, role: 'viewer' })
+    .expect(201);
+  const res = await as(u, 'get', `/documents/${id}`).expect(200);
+  expect(res.body).toMatchObject({ role: 'viewer', guest: false });
+  // Neither an editor link nor viewer membership allows deleting the document.
+  await as(u, 'delete', `/documents/${id}`).expect(403);
+  const doc = await DocumentModel.findById(id);
+  expect(doc?.guests.some((g) => g.userId.equals(u.id))).toBe(false);
+});
+
+test('share tokens never reach the request logs', () => {
+  const token = 'A'.repeat(43);
+  expect(redactShareTokens(`/api/share/${token}/accept`)).toBe('/api/share/[token]/accept');
+  expect(redactShareTokens(`/api/share/${token}`)).toBe('/api/share/[token]');
+  expect(redactShareTokens('/api/documents/abc/share-links/def')).toBe(
+    '/api/documents/abc/share-links/def',
+  );
+});
+
+test('adding members is rate limited, so emails cannot be tested in bulk', async () => {
+  const prober = await signup(app);
+  const ws = (await as(prober, 'post', '/workspaces').send({ name: 'Probe' })).body.workspace.id;
+  for (let i = 0; i < 30; i++)
+    await as(prober, 'post', `/workspaces/${ws}/members`)
+      .send({ email: `nobody${i}@example.com`, role: 'viewer' })
+      .expect(404);
+  await as(prober, 'post', `/workspaces/${ws}/members`)
+    .send({ email: 'one-more@example.com', role: 'viewer' })
+    .expect(429);
 });
