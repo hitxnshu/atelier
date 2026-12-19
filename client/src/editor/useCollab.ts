@@ -1,8 +1,10 @@
 import { ACCESS_CHANGED_SIGNAL, type PresenceUser } from '@atelier/shared';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { useEffect, useState } from 'react';
+import { IndexeddbPersistence } from 'y-indexeddb';
 import * as Y from 'yjs';
 import { freshToken } from '../api/client';
+import { localCopyName } from './localCopies';
 
 export type CollabStatus = 'connecting' | 'connected' | 'reconnecting' | 'offline' | 'denied';
 
@@ -22,8 +24,13 @@ export interface Collab {
  * for the network. The provider sends them when it can. After a disconnect it re-syncs by
  * exchanging "what I have" summaries, so each side receives only what it is missing, and Yjs
  * merges the two histories (see server/src/collab/collab.ts).
+ *
+ * WHY IndexedDB too (y-indexeddb): without it, offline edits lived only in the tab's memory, and
+ * a reload or closed tab while offline lost them. Now every change is also written to this
+ * browser's IndexedDB at once. On the next open, the local copy loads into the same Y.Doc and Yjs
+ * merges it with the server's copy, exactly like any other offline edit.
  */
-export function useCollab(documentId: string) {
+export function useCollab(documentId: string, userId: string) {
   const [collab, setCollab] = useState<Collab | null>(null);
   const [connection, setConnection] = useState<'connecting' | 'connected' | 'disconnected'>(
     'connecting',
@@ -36,10 +43,14 @@ export function useCollab(documentId: string) {
   // example when an owner changes this person's role.
   const [scope, setScope] = useState<'read-write' | 'readonly' | null>(null);
   const [people, setPeople] = useState<PresenceUser[]>([]);
+  // True once this browser's copy has loaded, so offline edits are safe across reloads.
+  const [localCopy, setLocalCopy] = useState(false);
 
   useEffect(() => {
     // Created in an effect (not during render) so React's double-run in dev cannot leak a socket.
     const ydoc = new Y.Doc();
+    const local = new IndexeddbPersistence(localCopyName(userId, documentId), ydoc);
+    void local.whenSynced.then(() => setLocalCopy(true));
     const provider = new HocuspocusProvider({
       url: COLLAB_URL,
       name: documentId,
@@ -54,7 +65,11 @@ export function useCollab(documentId: string) {
         setDenied(false);
         setScope(granted);
       },
-      onAuthenticationFailed: () => setDenied(true),
+      onAuthenticationFailed: () => {
+        setDenied(true);
+        // No access any more: don't leave the document's text in this browser.
+        void local.clearData();
+      },
       onUnsyncedChanges: ({ number }) => setUnsynced(number),
       // The server says our access changed: reconnect now, so it can decide afresh (refuse us,
       // or let us back in with the new role) instead of us typing into a closing connection.
@@ -96,9 +111,10 @@ export function useCollab(documentId: string) {
       live = false;
       awareness?.off('change', onChange);
       provider.destroy();
+      void local.destroy();
       ydoc.destroy();
     };
-  }, [documentId]);
+  }, [documentId, userId]);
 
   useEffect(() => {
     const up = () => setOnline(true);
@@ -111,13 +127,14 @@ export function useCollab(documentId: string) {
     };
   }, []);
 
-  // Warn before closing the tab while edits have not reached the server yet.
+  // Warn before closing the tab while edits have not reached the server yet, unless they are
+  // safe in this browser's copy.
   useEffect(() => {
-    if (!unsynced) return;
+    if (!unsynced || localCopy) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     addEventListener('beforeunload', warn);
     return () => removeEventListener('beforeunload', warn);
-  }, [unsynced]);
+  }, [unsynced, localCopy]);
 
   const status: CollabStatus = denied
     ? 'denied'
@@ -128,5 +145,5 @@ export function useCollab(documentId: string) {
         : everConnected
           ? 'reconnecting'
           : 'connecting';
-  return { collab, status, saving: unsynced > 0, scope, people };
+  return { collab, status, saving: unsynced > 0, scope, people, localCopy };
 }

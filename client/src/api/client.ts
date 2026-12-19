@@ -1,5 +1,6 @@
 import type { ApiErrorBody, AuthResponse, UserDTO } from '@atelier/shared';
 import { create } from 'zustand';
+import { deleteLocalCopies } from '../editor/localCopies';
 
 interface AuthState {
   /** 'unreachable' means the server did not answer, which is not the same as signed out. */
@@ -110,6 +111,10 @@ export async function api<T>(path: string, { method = 'GET', body }: Options = {
 }
 
 export async function logout() {
+  const userId = useAuth.getState().user?.id;
   await api('/auth/logout', { method: 'POST' });
   setSession(null);
+  // Only on a real logout: a failed refresh may just be a network blip, and these may hold
+  // edits made offline that have not reached the server yet.
+  if (userId) await deleteLocalCopies(userId);
 }

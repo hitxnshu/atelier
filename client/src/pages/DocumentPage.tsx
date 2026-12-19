@@ -17,6 +17,7 @@ import { Popover } from '../design-system/Popover';
 import { Skeleton } from '../design-system/Skeleton';
 import { toast } from '../design-system/Toast';
 import { Editor } from '../editor/Editor';
+import { OfflineBanner } from '../editor/OfflineBanner';
 import { Presence } from '../editor/Presence';
 import { StatusPill } from '../editor/StatusPill';
 import { useCollab } from '../editor/useCollab';
@@ -62,7 +63,7 @@ function Page({ document: doc, access, onAccessChange }: PageProps) {
   const saved = useRef(doc.title);
   const [confirming, setConfirming] = useState(false);
   const user = useAuth((s) => s.user);
-  const { collab, status, saving, scope, people } = useCollab(doc.id);
+  const { collab, status, saving, scope, people, localCopy } = useCollab(doc.id, user?.id ?? '');
   // Before the server answers, follow the REST role. After, follow the live connection, which
   // changes at once if an owner changes this person's role.
   const canEdit = scope ? scope === 'read-write' : canOnDocument(access, 'document:update');
@@ -159,6 +160,7 @@ function Page({ document: doc, access, onAccessChange }: PageProps) {
           {title || 'Untitled'}
         </h1>
       )}
+      <OfflineBanner status={status} saving={saving} localCopy={localCopy} />
       <div className="mt-8">
         {status === 'denied' ? (
           <p className="text-muted">You no longer have access to this document.</p>
