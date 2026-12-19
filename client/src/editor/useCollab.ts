@@ -45,6 +45,8 @@ export function useCollab(documentId: string, userId: string) {
   const [people, setPeople] = useState<PresenceUser[]>([]);
   // True once this browser's copy has loaded, so offline edits are safe across reloads.
   const [localCopy, setLocalCopy] = useState(false);
+  // True once the server's copy has arrived, so text missing after that was really deleted.
+  const [synced, setSynced] = useState(false);
 
   useEffect(() => {
     // Created in an effect (not during render) so React's double-run in dev cannot leak a socket.
@@ -70,6 +72,7 @@ export function useCollab(documentId: string, userId: string) {
         // No access any more: don't leave the document's text in this browser.
         void local.clearData();
       },
+      onSynced: ({ state }) => state && setSynced(true),
       onUnsyncedChanges: ({ number }) => setUnsynced(number),
       // The server says our access changed: reconnect now, so it can decide afresh (refuse us,
       // or let us back in with the new role) instead of us typing into a closing connection.
@@ -145,5 +148,5 @@ export function useCollab(documentId: string, userId: string) {
         : everConnected
           ? 'reconnecting'
           : 'connecting';
-  return { collab, status, saving: unsynced > 0, scope, people, localCopy };
+  return { collab, status, saving: unsynced > 0, scope, people, localCopy, synced };
 }

@@ -85,3 +85,20 @@
   height: 0;
   pointer-events: none;
 }
+
+/* Comment threads: a terracotta tint under the text (a local decoration, not document content). */
+.atelier-prose .comment-mark {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  cursor: pointer;
+  transition: background-color 200ms;
+}
+.atelier-prose .comment-mark.is-active {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  border-bottom-color: var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .atelier-prose .comment-mark {
+    transition: none;
+  }
+}

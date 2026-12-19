@@ -5,11 +5,15 @@ import {
   type DocumentDTO,
   type Role,
 } from '@atelier/shared';
-import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useEditorState, type Editor as TipTap } from '@tiptap/react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, useAuth } from '../api/client';
 import { useQuery } from '../api/useQuery';
 import { SharePanel } from '../app/SharePanel';
+import { anchorFromSelection, rangeOfAnchor } from '../comments/anchors';
+import { CommentsPanel, type Draft } from '../comments/CommentsPanel';
+import { useComments } from '../comments/useComments';
 import { Button } from '../design-system/Button';
 import { Dialog } from '../design-system/Dialog';
 import { EmptyState } from '../design-system/EmptyState';
@@ -25,6 +29,16 @@ import { HistoryPanel, versionTitle } from '../history/HistoryPanel';
 import { PreviewEditor } from '../history/PreviewEditor';
 import { useVersionPreview } from '../history/useVersionPreview';
 import { fadeInFocus, setFocused, useFocusMode } from '../lib/focus';
+
+/** Scrolls a comment's highlighted text into view in the editor. */
+function scrollToThread(id: string) {
+  requestAnimationFrame(() =>
+    document.querySelector(`.atelier-prose [data-comment-id="${CSS.escape(id)}"]`)?.scrollIntoView({
+      block: 'center',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    }),
+  );
+}
 
 export default function DocumentPage() {
   const { documentId = '' } = useParams();
@@ -65,16 +79,110 @@ function Page({ document: doc, access, onAccessChange }: PageProps) {
   const [title, setTitle] = useState(doc.title);
   const saved = useRef(doc.title);
   const [confirming, setConfirming] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  // One side panel at a time.
+  const [panel, setPanel] = useState<'history' | 'comments' | null>(null);
+  const historyOpen = panel === 'history';
   const [confirmRestore, setConfirmRestore] = useState(false);
   const [historyKey, setHistoryKey] = useState(0);
   const preview = useVersionPreview(doc.id);
   const user = useAuth((s) => s.user);
-  const { collab, status, saving, scope, people, localCopy } = useCollab(doc.id, user?.id ?? '');
+  const { collab, status, saving, scope, people, localCopy, synced } = useCollab(
+    doc.id,
+    user?.id ?? '',
+  );
   // Before the server answers, follow the REST role. After, follow the live connection, which
   // changes at once if an owner changes this person's role.
   const canEdit = scope ? scope === 'read-write' : canOnDocument(access, 'document:update');
   const others = people.filter((p) => p.id !== user?.id);
+  const canComment = canOnDocument(access, 'document:comment');
+
+  // Comments
+  const [editor, setEditor] = useState<TipTap | null>(null);
+  const comments = useComments(doc.id, collab?.provider ?? null);
+  const readers = useQuery<{ people: { id: string; name: string }[] }>(
+    `/documents/${doc.id}/people`,
+  );
+  const mentionable = useMemo(
+    () => readers.data?.people.filter((p) => p.id !== user?.id) ?? [],
+    [readers.data, user?.id],
+  );
+  const openCount = comments.threads.filter((t) => !t.comment.resolvedAt).length;
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [activeThread, setActiveThread] = useState<string | null>(null);
+  const highlightThreads = useMemo(
+    () =>
+      comments.threads.flatMap(({ comment }) =>
+        comment.anchor && !comment.resolvedAt ? [{ id: comment.id, anchor: comment.anchor }] : [],
+      ),
+    [comments.threads],
+  );
+  // Threads whose text is gone. Only judged after the server's copy arrived: before that, the
+  // text may simply not be here yet.
+  const orphanKey = useEditorState({
+    editor,
+    selector: ({ editor: e }) =>
+      e && synced
+        ? highlightThreads
+            .filter((t) => !rangeOfAnchor(e.state, t.anchor))
+            .map((t) => t.id)
+            .join(',')
+        : '',
+  });
+  const orphaned = useMemo(() => new Set(orphanKey ? orphanKey.split(',') : []), [orphanKey]);
+
+  const startComment = useCallback(() => {
+    const picked = editor && anchorFromSelection(editor.state);
+    preview.select(null);
+    setPanel('comments');
+    if (picked) setDraft(picked);
+  }, [editor, preview]);
+
+  // Ctrl+Alt+M (as in other editors) comments on the selection.
+  useEffect(() => {
+    if (!canComment) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || !e.altKey || e.code !== 'KeyM') return;
+      e.preventDefault();
+      startComment();
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [canComment, startComment]);
+
+  // Selecting a thread in the panel scrolls its text into view.
+  const showInText = useCallback((id: string | null) => {
+    setActiveThread(id);
+    if (id) scrollToThread(id);
+  }, []);
+  // Clicking highlighted text opens its thread.
+  const openThread = useCallback((id: string) => {
+    setPanel('comments');
+    setActiveThread(id);
+  }, []);
+
+  // ?comment=<id>, from a notification: open that thread once the comments have loaded.
+  const [search, setSearch] = useSearchParams();
+  const linked = search.get('comment');
+  const [opened, setOpened] = useState<{ link: string; thread: string | null } | null>(null);
+  // Adjusting state while rendering (not in an effect), as React recommends for derived state.
+  if (!linked && opened) setOpened(null);
+  if (linked && comments.loaded && linked !== opened?.link) {
+    const all = comments.threads.flatMap((t) => [t.comment, ...t.replies]);
+    const target = all.find((c) => c.id === linked);
+    const thread = target ? (target.parentId ?? target.id) : null;
+    setOpened({ link: linked, thread });
+    setPanel('comments');
+    setActiveThread(thread);
+  }
+  // Then the outside effects, once per link: tidy the URL and scroll to the text.
+  useEffect(() => {
+    if (!opened) return;
+    setSearch({}, { replace: true });
+    if (opened.thread) scrollToThread(opened.thread);
+    else toast.error('That comment was deleted.');
+    // setSearch changes on every navigation; this must run once per link, not per navigation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opened]);
 
   // A changed scope means the role changed: re-read it so the title and buttons follow.
   const lastScope = useRef(scope);
@@ -129,26 +237,42 @@ function Page({ document: doc, access, onAccessChange }: PageProps) {
     <article
       className={`mx-auto max-w-[720px] transition-[margin] duration-500 ease-[var(--ease-calm)] motion-reduce:transition-none ${
         // Make room for the history panel on wide screens; on small ones it overlays.
-        historyOpen ? 'min-[1100px]:mr-[25rem]' : ''
+        panel ? 'min-[1100px]:mr-[25rem]' : ''
       }`}
     >
       <title>{`${title || 'Untitled'} · Atelier`}</title>
-      <div className={`mb-10 flex items-center justify-between gap-3 ${fadeInFocus(focused)}`}>
+      <div
+        className={`mb-10 flex flex-wrap items-center justify-between gap-3 ${fadeInFocus(focused)}`}
+      >
         <Link
           to={access.guest ? '/app' : `/app/w/${doc.workspaceId}`}
           className="text-sm text-muted hover:text-ink"
         >
           {access.guest ? '← Home' : '← All documents'}
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <Presence people={others} />
           <StatusPill status={status} saving={saving} />
           <Button
             variant="ghost"
             size="sm"
+            aria-expanded={panel === 'comments'}
+            onClick={() => setPanel((p) => (p === 'comments' ? null : 'comments'))}
+          >
+            Comments
+            {openCount > 0 && (
+              <span className="font-mono text-xs text-muted">
+                {openCount}
+                <span className="sr-only"> open</span>
+              </span>
+            )}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
             aria-expanded={historyOpen}
             onClick={() => {
-              setHistoryOpen((open) => !open);
+              setPanel((p) => (p === 'history' ? null : 'history'));
               preview.select(null);
             }}
           >
@@ -230,6 +354,11 @@ function Page({ document: doc, access, onAccessChange }: PageProps) {
             collab={collab}
             editable={canEdit}
             me={presenceUserFor(user?.id ?? '', user?.name ?? '')}
+            threads={highlightThreads}
+            activeThread={panel === 'comments' ? activeThread : null}
+            onActivateThread={openThread}
+            onComment={canComment ? startComment : undefined}
+            onReady={setEditor}
           />
         ) : (
           <Skeleton className="h-40" />
@@ -242,10 +371,34 @@ function Page({ document: doc, access, onAccessChange }: PageProps) {
           selected={preview.selected}
           onSelect={preview.select}
           onClose={() => {
-            setHistoryOpen(false);
+            setPanel(null);
             preview.select(null);
           }}
           refreshKey={historyKey}
+        />
+      )}
+      {panel === 'comments' && (
+        <CommentsPanel
+          documentId={doc.id}
+          threads={comments.threads}
+          loaded={comments.loaded}
+          error={comments.error}
+          people={mentionable}
+          meId={user?.id ?? ''}
+          canComment={canComment}
+          canResolveAny={canEdit}
+          isOwner={access.role === 'owner' && !access.guest}
+          draft={draft}
+          onDraftDone={() => setDraft(null)}
+          active={activeThread}
+          onActivate={showInText}
+          orphaned={orphaned}
+          onClose={() => {
+            setPanel(null);
+            setDraft(null);
+            setActiveThread(null);
+          }}
+          onChanged={comments.reload}
         />
       )}
       <Dialog

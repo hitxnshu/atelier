@@ -7,6 +7,7 @@ import { Button } from '../design-system/Button';
 import { Skeleton } from '../design-system/Skeleton';
 import { ThemeToggle } from '../design-system/ThemeToggle';
 import { toast } from '../design-system/Toast';
+import { NotificationBell } from '../notifications/NotificationBell';
 import { fadeInFocus, setFocused, useFocusMode } from '../lib/focus';
 import { CommandPalette } from './CommandPalette';
 import { NewWorkspaceDialog } from './NewWorkspaceDialog';
@@ -54,10 +55,12 @@ export default function Shell() {
         className={`border-line max-md:border-b md:sticky md:top-0 md:h-dvh md:border-r ${fadeInFocus(focused)}`}
       >
         <div className="flex h-full flex-col px-4 py-4">
-          <div className="flex items-center justify-between">
-            <Link to="/app" className="px-2 font-serif text-xl tracking-tight">
+          <div className="flex items-center gap-1">
+            <Link to="/app" className="mr-auto px-2 font-serif text-xl tracking-tight">
               Atelier
             </Link>
+            {/* Keyed by user, so a different user on this browser never sees the last one's list. */}
+            {user && <NotificationBell key={user.id} />}
             <Button
               variant="ghost"
               size="sm"

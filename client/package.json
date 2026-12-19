@@ -24,6 +24,7 @@
     "@tiptap/pm": "^3.35.2",
     "@tiptap/react": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
+    "@tiptap/y-tiptap": "^3.3.2",
     "cmdk": "^1.1.1",
     "motion": "^15.0.2",
     "react": "^19.3.1",
