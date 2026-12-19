@@ -1,4 +1,5 @@
 import { ShareLink } from './ShareLink';
+import { Snapshot } from './Snapshot';
 import { User } from './User';
 
 /**
@@ -10,4 +11,6 @@ import { User } from './User';
 export async function migrateIndexes(): Promise<void> {
   await User.init(); // wait for the unique email index before accepting signups
   await ShareLink.syncIndexes();
+  // The Day 1 placeholder Snapshot had a plain documentId index; history queries use a compound one.
+  await Snapshot.syncIndexes();
 }

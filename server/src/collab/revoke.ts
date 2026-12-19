@@ -17,11 +17,11 @@
  */
 import { randomUUID } from 'node:crypto';
 import { ACCESS_CHANGED_SIGNAL } from '@atelier/shared';
-import type { Hocuspocus } from '@hocuspocus/server';
 import { z } from 'zod';
 import { logger } from '../lib/logger';
 import { redis } from '../lib/redis';
 import type { CollabContext } from './collab';
+import { getCollab, registerCollab } from './registry';
 
 /** WebSocket close code meaning "your access changed, reconnect to find out". */
 export const ACCESS_CHANGED = { code: 4003, reason: 'Access changed' };
@@ -42,15 +42,12 @@ const revokeMessageSchema = z.object({
 });
 type RevokeMessage = z.infer<typeof revokeMessageSchema>;
 
-let instance: Hocuspocus<CollabContext> | null = null;
-
-/** Called once at startup (and by tests) so REST routes can reach open connections. */
-export function registerCollab(collab: Hocuspocus<CollabContext> | null) {
-  instance = collab;
-}
+// Re-exported so existing callers keep one import for revocation set-up.
+export { registerCollab };
 
 /** Closes matching connections held by this process. Returns how many were closed. */
 function closeLocal(documentIds: string[], userIds?: string[]): number {
+  const instance = getCollab();
   if (!instance) return 0;
   let closed = 0;
   for (const id of documentIds) {

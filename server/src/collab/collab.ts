@@ -19,6 +19,7 @@ import {
   type Role,
 } from '@atelier/shared';
 import { Database } from '@hocuspocus/extension-database';
+import { maybeAutoSnapshot, recordChange } from '../history/snapshots';
 import { Hocuspocus } from '@hocuspocus/server';
 import { z } from 'zod';
 import { verifyAccess } from '../auth/tokens';
@@ -94,6 +95,10 @@ export function createCollab(options: { debounce?: number; maxDebounce?: number 
      * cursors. The server replaces `user` with the authenticated identity and drops changes to
      * presence entries that belong to another connection.
      */
+    // "Who changed what": remember whose edits land between versions (history/snapshots.ts).
+    async onChange({ documentName, context }) {
+      recordChange(documentName, context?.userId);
+    },
     async beforeHandleAwareness({ context, states, removedClients, document, connection }) {
       if (!context || !connection) return; // server-internal update
       const mine = document.getClients(connection);
@@ -117,9 +122,10 @@ export function createCollab(options: { debounce?: number; maxDebounce?: number 
           const doc = await DocumentModel.findById(documentName).select('+ydocState');
           return doc?.ydocState ? new Uint8Array(doc.ydocState) : null;
         },
-        store: async ({ documentName, state }) => {
+        store: async ({ documentName, state, document }) => {
           // updateOne also bumps updatedAt, so document lists show the latest edit.
           await DocumentModel.updateOne({ _id: documentName }, { ydocState: Buffer.from(state) });
+          await maybeAutoSnapshot(documentName, document);
         },
       }),
     ],

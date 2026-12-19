@@ -8,8 +8,7 @@ import {
   type Role,
   type WorkspaceDTO,
 } from '@atelier/shared';
-import { Router, type RequestHandler } from 'express';
-import { createMemberAddLimiter } from '../auth/rateLimits';
+import { Router } from 'express';
 import { userIdOf } from '../auth/requireAuth';
 import { revokeCollab } from '../collab/revoke';
 import { HttpError, conflict, notFound } from '../lib/httpError';
@@ -57,11 +56,6 @@ function assertNotLastOwner(ws: WorkspaceDoc, memberRole: Role) {
 
 export const workspaceRoutes = Router();
 
-// Created on first use: the Redis-backed store talks to Redis as soon as it exists.
-let memberAddLimiter: RequestHandler | null = null;
-const limitMemberAdds: RequestHandler = (req, res, next) =>
-  (memberAddLimiter ??= createMemberAddLimiter())(req, res, next);
-
 workspaceRoutes.get('/', async (req, res) => {
   const userId = userIdOf(req);
   const found = await Workspace.find({ 'members.userId': userId }).sort({ updatedAt: -1 });
@@ -105,7 +99,7 @@ workspaceRoutes.get('/:id/members', role('members:read'), async (_req, res) => {
   res.json({ members: await listMembers(accessOf(res).workspace) });
 });
 
-workspaceRoutes.post('/:id/members', limitMemberAdds, role('members:manage'), async (req, res) => {
+workspaceRoutes.post('/:id/members', role('members:manage'), async (req, res) => {
   const { workspace } = accessOf(res);
   const input = addMemberSchema.parse(req.body);
   const user = await User.findOne({ email: input.email });

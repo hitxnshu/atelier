@@ -1,20 +1,10 @@
-/** Models defined now so the data design is complete, but first used on Days 4 and 5. */
+/** Models defined now so the data design is complete, but first used on Days 4 and 5.
+ * Snapshot moved to its own file on Day 4; Comment and Notification follow with their routes. */
 import { Schema, model } from 'mongoose';
 
 const id = Schema.Types.ObjectId;
 const createdOnly = { timestamps: { createdAt: true, updatedAt: false } };
 
-export const Snapshot = model(
-  'Snapshot',
-  new Schema(
-    {
-      documentId: { type: id, required: true, index: true },
-      state: { type: Buffer, required: true },
-      createdBy: { type: id, required: true },
-    },
-    createdOnly,
-  ),
-);
 export const Comment = model(
   'Comment',
   new Schema(

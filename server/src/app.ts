@@ -4,10 +4,12 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import mongoose from 'mongoose';
 import { pinoHttp } from 'pino-http';
+import { createMemberAddLimiter } from './auth/rateLimits';
 import { requireAuth } from './auth/requireAuth';
 import { authRoutes } from './auth/routes';
 import { env } from './config/env';
 import { documentRoutes, workspaceDocumentRoutes } from './documents/routes';
+import { historyRoutes } from './history/routes';
 import { notFound } from './lib/httpError';
 import { redactShareTokens } from './lib/redact';
 import { documentShareRoutes, shareRoutes } from './share/routes';
@@ -48,8 +50,10 @@ export function createApp(): Express {
   app.use('/api/auth', authRoutes());
   // Everything below needs a signed-in user.
   app.use('/api', requireAuth);
+  // Rate-limits adding members (see rateLimits.ts). Created here, at startup, not per request.
+  app.post('/api/workspaces/:id/members', createMemberAddLimiter());
   app.use('/api/workspaces', workspaceDocumentRoutes, workspaceRoutes);
-  app.use('/api/documents', documentShareRoutes, documentRoutes);
+  app.use('/api/documents', documentShareRoutes, historyRoutes, documentRoutes);
   app.use('/api/share', shareRoutes);
   app.use(() => {
     throw notFound('Route');
