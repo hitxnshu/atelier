@@ -18,19 +18,19 @@ a count on the bell and can jump straight to the comment.
 
 ## 2. What was built
 
-| Feature                                                 | Key files                                                                                         |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Snapshots (auto and manual), authors, change stats      | `server/src/history/snapshots.ts`, `server/src/models/Snapshot.ts`                                |
-| Version routes, live restore                            | `server/src/history/routes.ts`, `server/src/history/restore.ts`, `server/src/collab/registry.ts`  |
-| Comments, replies, mentions, resolve, delete            | `server/src/comments/routes.ts`, `server/src/models/Comment.ts`, `shared/src/schemas/comment.ts`  |
-| Notifications (list, unread count, mark read)           | `server/src/notifications/routes.ts`, `server/src/models/Notification.ts`                         |
-| Offline copy in IndexedDB, wiped on logout              | `client/src/editor/useCollab.ts`, `client/src/editor/localCopies.ts`, `client/src/api/client.ts`  |
-| Offline banner                                          | `client/src/editor/OfflineBanner.tsx`                                                             |
-| History panel, scrubber, preview, restore               | `client/src/history/*`, `client/src/editor/extensions.ts`, `client/src/pages/DocumentPage.tsx`    |
-| Comment anchors and highlights                          | `client/src/comments/anchors.ts`, `client/src/comments/highlights.ts`                             |
-| Comments panel, composer with @-mentions, live refresh  | `client/src/comments/CommentsPanel.tsx`, `Composer.tsx`, `useComments.ts`                         |
-| Notification bell                                       | `client/src/notifications/NotificationBell.tsx`, `client/src/app/Shell.tsx`                       |
-| Tests                                                   | `server/test/history.test.ts`, `server/test/comments.test.ts`, `server/test/collabHelpers.ts`     |
+| Feature                                                | Key files                                                                                        |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| Snapshots (auto and manual), authors, change stats     | `server/src/history/snapshots.ts`, `server/src/models/Snapshot.ts`                               |
+| Version routes, live restore                           | `server/src/history/routes.ts`, `server/src/history/restore.ts`, `server/src/collab/registry.ts` |
+| Comments, replies, mentions, resolve, delete           | `server/src/comments/routes.ts`, `server/src/models/Comment.ts`, `shared/src/schemas/comment.ts` |
+| Notifications (list, unread count, mark read)          | `server/src/notifications/routes.ts`, `server/src/models/Notification.ts`                        |
+| Offline copy in IndexedDB, wiped on logout             | `client/src/editor/useCollab.ts`, `client/src/editor/localCopies.ts`, `client/src/api/client.ts` |
+| Offline banner                                         | `client/src/editor/OfflineBanner.tsx`                                                            |
+| History panel, scrubber, preview, restore              | `client/src/history/*`, `client/src/editor/extensions.ts`, `client/src/pages/DocumentPage.tsx`   |
+| Comment anchors and highlights                         | `client/src/comments/anchors.ts`, `client/src/comments/highlights.ts`                            |
+| Comments panel, composer with @-mentions, live refresh | `client/src/comments/CommentsPanel.tsx`, `Composer.tsx`, `useComments.ts`                        |
+| Notification bell                                      | `client/src/notifications/NotificationBell.tsx`, `client/src/app/Shell.tsx`                      |
+| Tests                                                  | `server/test/history.test.ts`, `server/test/comments.test.ts`, `server/test/collabHelpers.ts`    |
 
 ## 3. How it works
 
