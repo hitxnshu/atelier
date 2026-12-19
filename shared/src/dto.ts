@@ -88,3 +88,38 @@ export interface VersionDTO {
   /** Characters of plain text: total, and added/removed since the previous version. */
   stats: { chars: number; added: number; removed: number };
 }
+
+export interface PersonDTO {
+  id: string;
+  name: string;
+}
+
+export interface CommentDTO {
+  id: string;
+  documentId: string;
+  parentId: string | null;
+  author: PersonDTO;
+  text: string;
+  mentions: PersonDTO[];
+  /** Yjs relative positions (JSON); null for replies and document-level comments. */
+  anchor: { anchor: unknown; head: unknown } | null;
+  quote: string | null;
+  resolvedAt: string | null;
+  editedAt: string | null;
+  createdAt: string;
+}
+
+export type NotificationType = 'mention' | 'reply';
+
+export interface NotificationDTO {
+  id: string;
+  type: NotificationType;
+  documentId: string;
+  documentTitle: string;
+  commentId: string;
+  actor: PersonDTO;
+  /** The start of the comment, so the list makes sense without opening it. */
+  excerpt: string;
+  createdAt: string;
+  readAt: string | null;
+}

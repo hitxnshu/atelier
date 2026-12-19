@@ -1,3 +1,5 @@
+import { Comment } from './Comment';
+import { Notification } from './Notification';
 import { ShareLink } from './ShareLink';
 import { Snapshot } from './Snapshot';
 import { User } from './User';
@@ -13,4 +15,5 @@ export async function migrateIndexes(): Promise<void> {
   await ShareLink.syncIndexes();
   // The Day 1 placeholder Snapshot had a plain documentId index; history queries use a compound one.
   await Snapshot.syncIndexes();
+  await Promise.all([Comment.syncIndexes(), Notification.syncIndexes()]);
 }
