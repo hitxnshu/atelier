@@ -5,7 +5,7 @@
  * pointed at 127.0.0.1.
  *
  *   npm run build -w shared && npm run build -w server
- *   node scripts/scale-local.mjs --instances 2 --nginx D:/dev-tools/nginx-dl/nginx-1.30.9
+ *   node scripts/scale-local.mjs --instances 2 --nginx D:/dev-tools/nginx-dl/nginx-1.30.9 [--nginx-port 8088]
  *
  * Reads secrets from server/.env (never printed). Ctrl+C stops everything it started.
  */
@@ -20,6 +20,8 @@ const arg = (name, fallback) => {
 const instances = Number(arg('instances', '2'));
 const nginxDir = resolve(arg('nginx', 'D:/dev-tools/nginx-dl/nginx-1.30.9'));
 const firstPort = Number(arg('port', '4001'));
+// 8080 as in docker compose, unless that port is taken on this machine.
+const nginxPort = Number(arg('nginx-port', '8080'));
 const root = resolve(import.meta.dirname, '..');
 
 // Upstream hosts become local ports; Windows nginx does its work in one worker.
@@ -29,6 +31,7 @@ const conf = readFileSync(join(root, 'deploy/nginx.conf'), 'utf8')
     /upstream api \{[^}]*\}/,
     `upstream api {\n${ports.map((p) => `    server 127.0.0.1:${p};`).join('\n')}\n  }`,
   )
+  .replace('listen 8080;', `listen ${nginxPort};`)
   .replace('worker_processes auto;', 'worker_processes 1;')
   .replace('worker_connections 4096;', 'worker_connections 1024;');
 mkdirSync(join(nginxDir, 'logs'), { recursive: true });
@@ -54,7 +57,7 @@ const nginx = spawn(join(nginxDir, 'nginx.exe'), ['-p', nginxDir, '-c', 'conf/at
   cwd: nginxDir,
   stdio: 'inherit',
 });
-console.log(`nginx pid ${nginx.pid} on :8080 -> ${ports.join(', ')}`);
+console.log(`nginx pid ${nginx.pid} on :${nginxPort} -> ${ports.join(', ')}`);
 // For the load test's CPU and memory sampling.
 mkdirSync(join(root, 'loadtest'), { recursive: true });
 writeFileSync(
