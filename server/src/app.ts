@@ -3,7 +3,6 @@ import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import mongoose from 'mongoose';
-import { pinoHttp } from 'pino-http';
 import { aiEnabled } from './ai/claude';
 import { aiRoutes, documentAiRoutes } from './ai/routes';
 import { createAiLimiter, createMemberAddLimiter } from './auth/rateLimits';
@@ -15,9 +14,8 @@ import { commentRoutes, documentCommentRoutes } from './comments/routes';
 import { historyRoutes } from './history/routes';
 import { notFound } from './lib/httpError';
 import { notificationRoutes } from './notifications/routes';
-import { redactShareTokens } from './lib/redact';
 import { documentShareRoutes, shareRoutes } from './share/routes';
-import { logger } from './lib/logger';
+import { httpLogger } from './lib/logger';
 import { redis } from './lib/redis';
 import { errorHandler } from './middleware/errorHandler';
 import { workspaceRoutes } from './workspaces/routes';
@@ -26,16 +24,7 @@ import { workspaceRoutes } from './workspaces/routes';
 export function createApp(): Express {
   const app = express();
   app.set('trust proxy', env.TRUST_PROXY);
-  app.use(
-    pinoHttp({
-      logger,
-      // WHY: a share token in the URL is a working link to the document. Only its hash is stored,
-      // so the logs must not keep the raw token either.
-      serializers: {
-        req: (req: { url?: string }) => ({ ...req, url: redactShareTokens(req.url) }),
-      },
-    }),
-  );
+  app.use(httpLogger());
   app.use(helmet());
   app.use(cors({ origin: env.CLIENT_ORIGIN, credentials: true }));
   app.use(express.json({ limit: '100kb' }));

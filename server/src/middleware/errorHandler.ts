@@ -23,10 +23,11 @@ function toHttpError(err: unknown): HttpError | null {
 }
 
 // Express recognises error handlers by their four arguments.
-export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
+export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
   if (res.headersSent) return next(err);
   const known = toHttpError(err);
-  if (!known) logger.error({ err }, 'unhandled error');
+  // The stack goes to the log (with the request id, via req.log); the client gets a generic line.
+  if (!known) (req.log ?? logger).error({ err }, 'unhandled error');
   const e = known ?? new HttpError(500, 'internal', 'Something went wrong');
   const body: ApiErrorBody = {
     error: { code: e.code, message: e.message, ...(e.fields ? { fields: e.fields } : {}) },
