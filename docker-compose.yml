@@ -1,5 +1,9 @@
-# Local development dependencies only. The API and client run on the host
-# with `npm run dev` so hot reload stays fast. Day 5 adds server replicas here.
+# Local development dependencies. The API and client normally run on the host with `npm run dev`
+# so hot reload stays fast: `docker compose up -d` starts only MongoDB and Redis.
+#
+# `docker compose --profile scale up -d --build` also starts two API instances behind nginx on
+# http://localhost:8080, synced through Redis. Put JWT_ACCESS_SECRET and JWT_REFRESH_SECRET
+# (two different values of 32+ characters) in a .env file next to this one first.
 services:
   mongo:
     image: mongo:7
@@ -22,6 +26,42 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  api1: &api
+    profiles: [scale]
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment: &api-env
+      INSTANCE_ID: api1
+      MONGO_URI: mongodb://mongo:27017/atelier
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?set JWT_REFRESH_SECRET in .env}
+      CLIENT_ORIGIN: http://localhost:5173
+      # Browsers treat localhost as secure, so Secure cookies still work over plain http here.
+      COOKIE_SECURE: 'true'
+      TRUST_PROXY: '1'
+      COLLAB_REDIS: 'true'
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+
+  api2:
+    <<: *api
+    environment:
+      <<: *api-env
+      INSTANCE_ID: api2
+
+  nginx:
+    profiles: [scale]
+    image: nginx:alpine
+    depends_on: [api1, api2]
+    ports:
+      - '8080:8080'
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/nginx.conf:ro
 
 volumes:
   mongo-data:

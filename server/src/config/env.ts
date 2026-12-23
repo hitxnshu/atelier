@@ -36,7 +36,11 @@ const schema = z
       .default('false')
       .transform((v) => v === 'true'),
     // Optional: without a key the AI features are switched off, not broken.
-    ANTHROPIC_API_KEY: z.string().trim().min(1).optional(),
+    ANTHROPIC_API_KEY: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v || undefined), // an empty value (as compose passes) means "not set"
     // Each person's daily AI allowance in tokens (input + output). A setting, not a measurement.
     AI_DAILY_TOKENS: z.coerce.number().int().positive().default(50_000),
   })

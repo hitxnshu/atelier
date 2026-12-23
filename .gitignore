@@ -12,3 +12,8 @@ playwright-report/
 test-results/
 # Public client build settings (Vite bundles VITE_ values into the browser code; never put secrets here)
 !client/.env.production
+
+# Load test artefacts (tokens for seeded local users, process ids)
+loadtest/.tokens.json
+loadtest/.pids.json
+loadtest/results/

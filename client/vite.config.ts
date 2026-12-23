@@ -3,6 +3,10 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
+// Where the API runs in dev: one local server by default, or nginx in front of two instances
+// (VITE_API_TARGET=http://localhost:8080, see scripts/scale-local.mjs).
+const api = process.env.VITE_API_TARGET ?? 'http://localhost:4000';
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
@@ -14,8 +18,8 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      '/api': 'http://localhost:4000',
-      '/collab': { target: 'ws://localhost:4000', ws: true },
+      '/api': api,
+      '/collab': { target: api.replace(/^http/, 'ws'), ws: true },
     },
   },
 });
