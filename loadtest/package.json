@@ -1,0 +1,21 @@
+{
+  "name": "@atelier/loadtest",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Many simulated editors in one document: latency, convergence and server load.",
+  "scripts": {
+    "run": "node --env-file=../server/.env --import tsx run.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@atelier/server": "0.1.0",
+    "@hocuspocus/provider": "^4.11.0",
+    "pidusage": "^4.1.1",
+    "ws": "^8.23.2",
+    "yjs": "^13.6.33"
+  },
+  "devDependencies": {
+    "@types/pidusage": "^2.0.5",
+    "tsx": "^4.23.15"
+  }
+}
