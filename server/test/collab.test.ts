@@ -7,7 +7,12 @@ import type { Express } from 'express';
 import request from 'supertest';
 import WebSocket from 'ws';
 import * as Y from 'yjs';
-import { createCollab, flushCollab, type CollabContext } from '../src/collab/collab';
+import {
+  MAX_DOCUMENT_BYTES,
+  createCollab,
+  flushCollab,
+  type CollabContext,
+} from '../src/collab/collab';
 import {
   REVOKE_CHANNEL,
   handleRevokeMessage,
@@ -145,8 +150,47 @@ test('connections without a valid token or membership are refused', async () => 
   ];
   await until(() => cases.every((c) => c.events.denied));
   expect(cases.some((c) => c.events.synced)).toBe(false);
+  // A token problem is told apart from "no access", so the browser keeps its offline copy.
+  expect(cases.map((c) => c.events.denied)).toEqual([
+    'invalid-token',
+    'invalid-token',
+    'invalid-token',
+    'permission-denied',
+    'permission-denied',
+  ]);
   await stopCollab(s);
 });
+
+test('a document that reaches the size cap stops taking edits, and stays saveable', async () => {
+  const s = await startCollab();
+  const id = (
+    await request(app).post(`/api/workspaces/${wsId}/documents`).set(auth(owner)).send({})
+  ).body.document.id as string;
+  const a = connect(s.url, owner.token, id);
+  const b = connect(s.url, editor.token, id);
+  await until(() => a.events.synced && b.events.synced);
+  // Three 1.5 MB pastes (each under the 2 MB message limit) pass the 4 MB cap.
+  const chunk = 'x'.repeat(1.5 * 1024 * 1024);
+  for (let i = 0; i < 3; i++) a.text.insert(a.text.length, chunk);
+  const live = () => s.collab.documents.get(id);
+  await until(() => (live()?.getText('t').length ?? 0) >= 3 * chunk.length, 15_000);
+  expect(3 * chunk.length).toBeGreaterThan(MAX_DOCUMENT_BYTES);
+  await until(() => [...(live()?.getConnections() ?? [])].every((c) => c.readOnly));
+  // Further edits, from anyone, no longer reach the server.
+  b.text.insert(0, 'AFTER THE CAP ');
+  await new Promise((r) => setTimeout(r, 500));
+  expect(live()?.getText('t').toString().startsWith('AFTER')).toBe(false);
+  // A new connection opens read-only too.
+  const c = connect(s.url, editor.token, id);
+  await until(() => c.events.synced);
+  c.text.insert(0, 'LATE ');
+  await new Promise((r) => setTimeout(r, 500));
+  expect(live()?.getText('t').toString().startsWith('LATE')).toBe(false);
+  await stopCollab(s);
+  const saved = await DocumentModel.findById(id).select('+ydocState');
+  expect(saved?.ydocState?.length ?? 0).toBeGreaterThan(MAX_DOCUMENT_BYTES);
+  expect(saved?.ydocState?.length ?? 0).toBeLessThan(16 * 1024 * 1024);
+}, 30_000);
 
 test('two editors typing at once converge to the same text', async () => {
   const s = await startCollab();

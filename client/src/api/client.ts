@@ -138,9 +138,13 @@ export async function apiStream(
 
 export async function logout() {
   const userId = useAuth.getState().user?.id;
-  await api('/auth/logout', { method: 'POST' });
-  setSession(null);
-  // Only on a real logout: a failed refresh may just be a network blip, and these may hold
-  // edits made offline that have not reached the server yet.
-  if (userId) await deleteLocalCopies(userId);
+  try {
+    await api('/auth/logout', { method: 'POST' });
+  } finally {
+    setSession(null);
+    // Only on a real logout (a failed refresh may just be a network blip, and these may hold
+    // edits made offline that have not reached the server yet). Even if the request failed:
+    // the person asked to leave this browser clean.
+    if (userId) await deleteLocalCopies(userId);
+  }
 }

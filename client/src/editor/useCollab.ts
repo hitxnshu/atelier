@@ -67,10 +67,12 @@ export function useCollab(documentId: string, userId: string) {
         setDenied(false);
         setScope(granted);
       },
-      onAuthenticationFailed: () => {
+      onAuthenticationFailed: ({ reason }) => {
         setDenied(true);
-        // No access any more: don't leave the document's text in this browser.
-        void local.clearData();
+        // No access any more: don't leave the document's text in this browser. A token problem
+        // (say the refresh failed while the server was waking up) is not that: the copy may
+        // hold offline edits, so it stays.
+        if (reason !== 'invalid-token') void local.clearData();
       },
       onSynced: ({ state }) => state && setSynced(true),
       onUnsyncedChanges: ({ number }) => setUnsynced(number),

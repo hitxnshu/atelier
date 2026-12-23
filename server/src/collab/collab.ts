@@ -40,8 +40,14 @@ export interface CollabContext {
   user: PresenceUser;
 }
 
-/** Thrown to refuse a connection. The client only learns "permission denied". */
-const deny = (reason: string) => new Error(reason);
+/**
+ * Thrown to refuse a connection. The message is for our logs; the client learns only `reason`
+ * (Hocuspocus sends it): "invalid-token" for a token problem, otherwise "permission-denied".
+ * WHY tell them apart: on a token problem the browser keeps its offline copy, which may hold
+ * edits not yet synced. Only a real "no access" deletes it.
+ */
+const deny = (message: string, reason = 'permission-denied') =>
+  Object.assign(new Error(message), { reason });
 
 async function authenticate(token: string, documentName: string): Promise<CollabContext> {
   // The access token is the same 15-minute JWT the REST API uses.
@@ -49,7 +55,7 @@ async function authenticate(token: string, documentName: string): Promise<Collab
   try {
     userId = verifyAccess(token);
   } catch {
-    throw deny('invalid token');
+    throw deny('invalid token', 'invalid-token');
   }
   if (!objectIdSchema.safeParse(documentName).success) throw deny('bad document id');
   const [doc, user] = await Promise.all([
@@ -99,6 +105,18 @@ function redisSync(identifier: string) {
   });
 }
 
+/**
+ * WHY a size cap: the whole document state is one MongoDB field, and MongoDB refuses anything
+ * over 16 MB. A document that grew past that could never be saved again, for anyone. So once
+ * a document reaches this size, every connection to it becomes read-only. A single message is
+ * at most 2 MB (socket.ts), so the saved state stays well under MongoDB's limit.
+ */
+export const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
+
+/** Logs the document id only if it is one: the name comes from the client, unchecked. */
+const safeName = (documentName: string) =>
+  objectIdSchema.safeParse(documentName).success ? documentName : 'invalid';
+
 export function createCollab(
   options: {
     debounce?: number;
@@ -109,6 +127,9 @@ export function createCollab(
   } = {},
 ) {
   const syncAcrossInstances = options.redisSync ?? env.COLLAB_REDIS;
+  // Bytes per open document: the saved state, plus every update since (an overestimate, since
+  // overwritten content still counts until the next save measures it again).
+  const sizes = new Map<string, number>();
   return new Hocuspocus<CollabContext>({
     quiet: true,
     // Save 2s after the last change, but at least every 10s while people keep typing.
@@ -121,12 +142,18 @@ export function createCollab(
         context = await authenticate(token, documentName);
       } catch (err) {
         // The reason only, never the token.
-        log.info({ documentName, reason: (err as Error).message }, 'collab connect refused');
+        log.info(
+          { documentName: safeName(documentName), reason: (err as Error).message },
+          'collab connect refused',
+        );
         throw err;
       }
       // Enforced by Hocuspocus itself: updates from a read-only connection are refused before
       // they touch the document, whatever the client's UI allows.
-      connectionConfig.readOnly = !canOnDocument(context, 'document:update');
+      // A document already at the size cap opens read-only for everyone (see MAX_DOCUMENT_BYTES).
+      connectionConfig.readOnly =
+        !canOnDocument(context, 'document:update') ||
+        (sizes.get(documentName) ?? 0) > MAX_DOCUMENT_BYTES;
       log.info(
         { documentName, userId: context.userId, readOnly: connectionConfig.readOnly },
         'collab connected',
@@ -146,8 +173,22 @@ export function createCollab(
      * presence entries that belong to another connection.
      */
     // "Who changed what": remember whose edits land between versions (history/snapshots.ts).
-    async onChange({ documentName, context }) {
+    async onChange({ documentName, context, update, document }) {
       recordChange(documentName, context?.userId);
+      const size = (sizes.get(documentName) ?? 0) + update.byteLength;
+      sizes.set(documentName, size);
+      if (size > MAX_DOCUMENT_BYTES) {
+        let changed = 0;
+        for (const connection of document.getConnections())
+          if (!connection.readOnly) {
+            connection.readOnly = true;
+            changed++;
+          }
+        if (changed) log.warn({ documentName, bytes: size }, 'document full, editing stopped');
+      }
+    },
+    async afterUnloadDocument({ documentName }) {
+      sizes.delete(documentName);
     },
     async beforeHandleAwareness({ context, states, removedClients, document, connection }) {
       if (!context || !connection) return; // server-internal update
@@ -171,12 +212,14 @@ export function createCollab(
       new Database({
         fetch: async ({ documentName }) => {
           const doc = await DocumentModel.findById(documentName).select('+ydocState');
+          sizes.set(documentName, doc?.ydocState?.length ?? 0);
           return doc?.ydocState ? new Uint8Array(doc.ydocState) : null;
         },
         store: async ({ documentName, state, document }) => {
           const started = Date.now();
           // updateOne also bumps updatedAt, so document lists show the latest edit.
           await DocumentModel.updateOne({ _id: documentName }, { ydocState: Buffer.from(state) });
+          sizes.set(documentName, state.length);
           await maybeAutoSnapshot(documentName, document);
           log.debug({ documentName, bytes: state.length, ms: Date.now() - started }, 'stored');
         },
