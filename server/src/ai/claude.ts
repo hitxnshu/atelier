@@ -33,12 +33,18 @@ export function setClaudeForTests(fake: StreamCompletion | null) {
   testDouble = fake;
 }
 
-export const aiEnabled = () => testDouble !== null || env.ANTHROPIC_API_KEY !== undefined;
+export const aiEnabled = () =>
+  testDouble !== null ||
+  env.ANTHROPIC_API_KEY !== undefined ||
+  (env.AI_LOCAL_SIGNIN && env.NODE_ENV === 'development');
 
 let client: Anthropic | null = null;
 
 const real: StreamCompletion = async ({ system, prompt, maxTokens, signal }, onText) => {
-  client ??= new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  // With no key, the SDK finds this machine's `ant auth login` sign-in (development only).
+  client ??= env.ANTHROPIC_API_KEY
+    ? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY })
+    : new Anthropic();
   // Usage arrives at the start (input) and end (output) of the stream; kept as it comes, so a
   // stopped request still counts the tokens it used.
   const usage = { input: 0, output: 0 };

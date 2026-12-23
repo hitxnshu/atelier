@@ -41,6 +41,11 @@ const schema = z
       .trim()
       .optional()
       .transform((v) => v || undefined), // an empty value (as compose passes) means "not set"
+    // Development only: use this machine's `ant auth login` sign-in instead of an API key.
+    AI_LOCAL_SIGNIN: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
     // Each person's daily AI allowance in tokens (input + output). A setting, not a measurement.
     AI_DAILY_TOKENS: z.coerce.number().int().positive().default(50_000),
   })
@@ -48,6 +53,11 @@ const schema = z
   .refine((e) => e.JWT_ACCESS_SECRET !== e.JWT_REFRESH_SECRET, {
     message: 'JWT secrets must differ',
     path: ['JWT_REFRESH_SECRET'],
+  })
+  // A deployed server must use its own key, never a developer's personal sign-in.
+  .refine((e) => e.NODE_ENV !== 'production' || !e.AI_LOCAL_SIGNIN, {
+    message: 'is for local development only',
+    path: ['AI_LOCAL_SIGNIN'],
   })
   .refine((e) => e.NODE_ENV !== 'production' || e.COOKIE_SECURE, {
     message: 'must be true in production',
