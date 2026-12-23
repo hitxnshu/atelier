@@ -11,7 +11,7 @@ import {
 import { Router, type Response } from 'express';
 import { userIdOf } from '../auth/requireAuth';
 import { signalDocument } from '../collab/revoke';
-import { forbidden, notFound } from '../lib/httpError';
+import { conflict, forbidden, notFound } from '../lib/httpError';
 import {
   accessOf,
   activeGuestEntry,
@@ -110,6 +110,8 @@ documentCommentRoutes.post(
       // One level of replies: replying to a reply joins the same thread.
       if (parent.parentId) parent = await Comment.findById(parent.parentId);
       if (!parent) throw notFound('Comment');
+      // A resolved thread is closed; the UI hides Reply, and the server holds the same line.
+      if (parent.resolvedAt) throw conflict('This thread is resolved. Reopen it to reply.');
     }
     // WHY filter mentions on the server: the list comes from the client. Only people who can
     // read this document may be notified, so a mention can't leak a document's existence or

@@ -158,6 +158,8 @@ function Page({ document: doc, access, onAccessChange }: PageProps) {
     if (!canComment) return;
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || !e.altKey || e.code !== 'KeyM') return;
+      // AltGr arrives as Ctrl+Alt on Windows; leave it to type its character.
+      if (e.getModifierState('AltGraph')) return;
       e.preventDefault();
       startComment();
     };

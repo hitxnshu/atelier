@@ -94,6 +94,11 @@ test('only the author edits; author or editors resolve; author or owner deletes'
   await as(commenter, 'patch', `/comments/${id}`).send({ text: 'Mine, edited' }).expect(200);
   await as(viewer, 'patch', `/comments/${id}`).send({ resolved: true }).expect(403);
   await as(editor, 'patch', `/comments/${id}`).send({ resolved: true }).expect(200);
+  // A resolved thread takes no replies until someone reopens it.
+  await comment(commenter, { text: 'Late reply', parentId: id }).expect(409);
+  await as(editor, 'patch', `/comments/${id}`).send({ resolved: false }).expect(200);
+  await comment(commenter, { text: 'Reply after reopening', parentId: id }).expect(201);
+  await as(editor, 'patch', `/comments/${id}`).send({ resolved: true }).expect(200);
   await as(outsider, 'patch', `/comments/${id}`).send({ resolved: false }).expect(404);
   await as(editor, 'delete', `/comments/${id}`).expect(403);
   await as(outsider, 'delete', `/comments/${id}`).expect(404);
