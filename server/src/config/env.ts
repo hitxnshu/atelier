@@ -48,6 +48,8 @@ const schema = z
       .transform((v) => v === 'true'),
     // Each person's daily AI allowance in tokens (input + output). A setting, not a measurement.
     AI_DAILY_TOKENS: z.coerce.number().int().positive().default(50_000),
+    // Everyone together, per UTC day: the ceiling on the bill however many accounts exist.
+    AI_GLOBAL_DAILY_TOKENS: z.coerce.number().int().positive().default(2_000_000),
   })
   // Different secrets mean a refresh token can never be accepted as an access token.
   .refine((e) => e.JWT_ACCESS_SECRET !== e.JWT_REFRESH_SECRET, {

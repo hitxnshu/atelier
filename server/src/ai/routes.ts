@@ -24,19 +24,11 @@ import { env } from '../config/env';
 import { HttpError } from '../lib/httpError';
 import { logger } from '../lib/logger';
 import { requireDocumentRole, accessOf } from '../middleware/requireRole';
-import { AiUsage } from '../models/AiUsage';
 import { DocumentModel } from '../models/Document';
+import { estimateTokens, reserve, settle, usedToday } from './budget';
 import { aiEnabled, streamCompletion } from './claude';
 
 const log = logger.child({ module: 'ai' });
-
-const today = () => new Date().toISOString().slice(0, 10);
-
-/** Tokens this person has used today. */
-async function usedToday(userId: string): Promise<number> {
-  const row = await AiUsage.findOne({ userId, date: today() }).lean();
-  return (row?.inputTokens ?? 0) + (row?.outputTokens ?? 0);
-}
 
 /** Plain text with a line break between blocks (paragraphs, list items, headings). */
 export function documentText(doc: Y.Doc): string {
@@ -95,6 +87,9 @@ function send(res: Response, message: AiStreamEvent) {
   res.write(`event: ${message.event}\ndata: ${JSON.stringify(message.data)}\n\n`);
 }
 
+/** Room for a long answer plus low-effort thinking. Also what each request reserves. */
+const MAX_OUTPUT_TOKENS = 4096;
+
 /** Mounted at /api/documents. The per-minute limit is mounted in app.ts. */
 export const documentAiRoutes = Router();
 
@@ -103,16 +98,24 @@ documentAiRoutes.post('/:id/ai', requireDocumentRole('document:update'), async (
   if (!aiEnabled()) throw new HttpError(503, 'ai_off', "AI isn't set up on this server.");
   const me = userIdOf(req);
   const documentId = String(accessOf(res).document?._id);
-  if ((await usedToday(me)) >= env.AI_DAILY_TOKENS)
+  const text = await liveText(documentId);
+  if (!text) throw new HttpError(400, 'empty', 'Write something first.');
+  if (text.length > MAX_AI_CHARS)
+    throw new HttpError(413, 'too_long', 'This document is too long for AI. Try a shorter one.');
+  const inputEstimate = estimateTokens(text.length);
+  const reservation = await reserve(me, inputEstimate + MAX_OUTPUT_TOKENS);
+  if (reservation === 'user')
     throw new HttpError(
       429,
       'ai_budget',
       "You've used today's AI allowance. It resets at midnight UTC.",
     );
-  const text = await liveText(documentId);
-  if (!text) throw new HttpError(400, 'empty', 'Write something first.');
-  if (text.length > MAX_AI_CHARS)
-    throw new HttpError(413, 'too_long', 'This document is too long for AI. Try a shorter one.');
+  if (reservation === 'server')
+    throw new HttpError(
+      429,
+      'ai_budget',
+      'AI has reached its limit for today on this server. It resets at midnight UTC.',
+    );
 
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -125,17 +128,21 @@ documentAiRoutes.post('/:id/ai', requireDocumentRole('document:update'), async (
   res.on('close', () => controller.abort());
 
   const started = Date.now();
+  let streamedChars = 0;
   let result: Awaited<ReturnType<typeof streamCompletion>> | null = null;
   try {
     result = await streamCompletion(
       {
         system: SYSTEM[action],
         // A closing tag inside the text must not end the document early.
-        prompt: `<document>\n${text.replaceAll('</document>', '</ document>')}\n</document>`,
-        maxTokens: 4096,
+        prompt: `<document>\n${text.replace(/<(\/\s*document)/gi, '&lt;$1')}\n</document>`,
+        maxTokens: MAX_OUTPUT_TOKENS,
         signal: controller.signal,
       },
-      (delta) => send(res, { event: 'delta', data: { text: delta } }),
+      (delta) => {
+        streamedChars += delta.length;
+        send(res, { event: 'delta', data: { text: delta } });
+      },
     );
     if (result.stopReason === 'refusal')
       send(res, { event: 'error', data: { message: 'Claude declined this request.' } });
@@ -159,28 +166,33 @@ documentAiRoutes.post('/:id/ai', requireDocumentRole('document:update'), async (
         },
       });
   } finally {
-    if (result) {
-      await AiUsage.updateOne(
-        { userId: me, date: today() },
-        {
-          $inc: { inputTokens: result.inputTokens, outputTokens: result.outputTokens, requests: 1 },
-        },
-        { upsert: true },
-      );
-      log.info(
-        {
-          userId: me,
-          documentId,
-          action,
-          model: result.model,
-          inputTokens: result.inputTokens,
-          outputTokens: result.outputTokens,
-          stopReason: result.stopReason,
-          ms: Date.now() - started,
-        },
-        'ai request',
-      );
-    }
+    // WHY charge stopped and failed requests: Anthropic bills what it generated before the stop,
+    // but the final usage figure only arrives at the end of a full stream. Without it, the
+    // output is estimated from the text that was sent (a shortcut; thinking isn't visible).
+    const streamedEstimate = Math.ceil(streamedChars / 3);
+    const used = result
+      ? {
+          input: result.inputTokens || inputEstimate,
+          output:
+            result.stopReason === 'aborted'
+              ? Math.max(result.outputTokens, streamedEstimate)
+              : result.outputTokens,
+        }
+      : { input: inputEstimate, output: streamedEstimate };
+    await settle(reservation, used);
+    log.info(
+      {
+        userId: me,
+        documentId,
+        action,
+        model: result?.model ?? null,
+        inputTokens: used.input,
+        outputTokens: used.output,
+        stopReason: result?.stopReason ?? 'error',
+        ms: Date.now() - started,
+      },
+      'ai request',
+    );
     res.end();
   }
 });

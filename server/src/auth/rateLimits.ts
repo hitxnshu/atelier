@@ -67,3 +67,17 @@ export const createAiLimiter = () =>
     60 * 1000,
     'Too many AI requests. Wait a minute and try again.',
   );
+
+/**
+ * AI requests per IP per minute. WHY as well as per person: new accounts are free, so the
+ * per-person limit alone could be multiplied from one machine.
+ */
+export const AI_PER_IP_MINUTE = 60;
+export const createAiIpLimiter = () =>
+  limiter(
+    'ai-ip',
+    AI_PER_IP_MINUTE,
+    ip,
+    60 * 1000,
+    'Too many AI requests from this network. Wait a minute and try again.',
+  );

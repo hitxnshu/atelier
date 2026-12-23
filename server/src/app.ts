@@ -5,7 +5,7 @@ import helmet from 'helmet';
 import mongoose from 'mongoose';
 import { aiEnabled } from './ai/claude';
 import { aiRoutes, documentAiRoutes } from './ai/routes';
-import { createAiLimiter, createMemberAddLimiter } from './auth/rateLimits';
+import { createAiIpLimiter, createAiLimiter, createMemberAddLimiter } from './auth/rateLimits';
 import { requireAuth } from './auth/requireAuth';
 import { authRoutes } from './auth/routes';
 import { env } from './config/env';
@@ -45,7 +45,7 @@ export function createApp(): Express {
   app.use('/api', requireAuth);
   // Rate-limits adding members (see rateLimits.ts). Created here, at startup, not per request.
   app.post('/api/workspaces/:id/members', createMemberAddLimiter());
-  app.post('/api/documents/:id/ai', createAiLimiter());
+  app.post('/api/documents/:id/ai', createAiIpLimiter(), createAiLimiter());
   app.use('/api/workspaces', workspaceDocumentRoutes, workspaceRoutes);
   app.use(
     '/api/documents',
