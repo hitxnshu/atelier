@@ -1,5 +1,7 @@
 import type { Express } from 'express';
 import request from 'supertest';
+import { COMMENTS_PER_MINUTE } from '../src/auth/rateLimits';
+import { redis } from '../src/lib/redis';
 import { signup, start, stop } from './helpers';
 
 type User = Awaited<ReturnType<typeof signup>>;
@@ -37,6 +39,11 @@ beforeAll(async () => {
     .document.id;
 }, 30_000);
 afterAll(stop);
+// The comment limit is per minute; tests here comment far more than a person would.
+beforeEach(async () => {
+  for await (const keys of redis.scanIterator({ MATCH: 'rl:comments:*' }))
+    if (keys.length) await redis.del(keys);
+});
 
 test('commenters and up can comment; viewers and outsiders cannot', async () => {
   await comment(viewer, { text: 'Hi', anchor }).expect(403);
@@ -159,3 +166,34 @@ test('the mention picker lists readers by name, without emails', async () => {
   expect(JSON.stringify(list)).not.toContain('@example.com');
   await as(outsider, 'get', `/documents/${docId}/people`).expect(403);
 });
+
+test("deleting a thread can't take other people's replies with it, except for the owner", async () => {
+  const top = (await comment(commenter, { text: 'Thread', anchor }).expect(201)).body.comment.id;
+  await comment(commenter, { text: 'My own follow-up', parentId: top }).expect(201);
+  await comment(editor, { text: 'Their reply', parentId: top }).expect(201);
+  await as(commenter, 'delete', `/comments/${top}`).expect(409);
+  await as(owner, 'delete', `/comments/${top}`).expect(204);
+  // With only their own replies, the author may delete the whole thread.
+  const mine = (await comment(commenter, { text: 'Alone', anchor }).expect(201)).body.comment.id;
+  await comment(commenter, { text: 'Still alone', parentId: mine }).expect(201);
+  await as(commenter, 'delete', `/comments/${mine}`).expect(204);
+});
+
+test('an author who lost comment rights can no longer delete their comments', async () => {
+  const author = await signup(app);
+  await as(owner, 'post', `/workspaces/${wsId}/members`).send({
+    email: author.email,
+    role: 'commenter',
+  });
+  const id = (await comment(author, { text: 'Before', anchor }).expect(201)).body.comment.id;
+  await as(owner, 'patch', `/workspaces/${wsId}/members/${author.id}`).send({ role: 'viewer' });
+  await as(author, 'delete', `/comments/${id}`).expect(403);
+});
+
+test(`at most ${COMMENTS_PER_MINUTE} comments a minute per person`, async () => {
+  for (let i = 0; i < COMMENTS_PER_MINUTE; i++)
+    await comment(editor, { text: `Note ${i}`, anchor }).expect(201);
+  const res = await comment(editor, { text: 'One too many', anchor }).expect(429);
+  expect(res.body.error.code).toBe('rate_limited');
+  await comment(commenter, { text: 'Someone else', anchor }).expect(201);
+}, 20_000);

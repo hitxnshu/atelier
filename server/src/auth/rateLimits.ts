@@ -81,3 +81,25 @@ export const createAiIpLimiter = () =>
     60 * 1000,
     'Too many AI requests from this network. Wait a minute and try again.',
   );
+
+/** Saving and restoring versions, per person. Each one stores a full copy of the document. */
+export const VERSIONS_PER_WINDOW = 30;
+export const createVersionLimiter = () =>
+  limiter(
+    'versions',
+    VERSIONS_PER_WINDOW,
+    (req) => req.userId ?? ip(req),
+    15 * 60 * 1000,
+    'Too many versions saved. Try again in a few minutes.',
+  );
+
+/** New comments and replies, per person per minute. Each can notify up to 20 people. */
+export const COMMENTS_PER_MINUTE = 30;
+export const createCommentLimiter = () =>
+  limiter(
+    'comments',
+    COMMENTS_PER_MINUTE,
+    (req) => req.userId ?? ip(req),
+    60 * 1000,
+    'Too many comments. Wait a minute and try again.',
+  );

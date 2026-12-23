@@ -14,7 +14,7 @@ import {
   requireWorkspaceRole,
 } from '../middleware/requireRole';
 import { DocumentModel, type DocumentDoc } from '../models/Document';
-import { ShareLink } from '../models/ShareLink';
+import { purgeDocuments } from './purge';
 
 const toDTO = (d: DocumentDoc): DocumentDTO => ({
   id: d.id as string,
@@ -88,7 +88,7 @@ documentRoutes.patch('/:id', requireDocumentRole('document:update'), async (req,
 documentRoutes.delete('/:id', requireDocumentRole('document:delete'), async (_req, res) => {
   const doc = documentOf(res);
   await doc.deleteOne();
-  await ShareLink.deleteMany({ documentId: doc._id });
+  await purgeDocuments([doc._id]);
   revokeCollab([String(doc._id)]);
   res.status(204).end();
 });

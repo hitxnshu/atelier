@@ -78,7 +78,12 @@ documentCommentRoutes.get(
   '/:id/comments',
   requireDocumentRole('document:read'),
   async (_req, res) => {
-    const comments = await Comment.find({ documentId: documentOf(res)._id }).sort({ createdAt: 1 });
+    // Shortcut: no paging. The newest 1,000 is far more than a document's margin can show.
+    const comments = (
+      await Comment.find({ documentId: documentOf(res)._id })
+        .sort({ createdAt: -1 })
+        .limit(1000)
+    ).reverse();
     const names = await people(comments.flatMap((c) => [c.authorId, ...c.mentions]));
     res.json({ comments: comments.map((c) => toDTO(c, names)) });
   },
@@ -193,12 +198,16 @@ commentRoutes.patch('/:cid', async (req, res) => {
 commentRoutes.delete('/:cid', async (req, res) => {
   const me = userIdOf(req);
   const { comment, access } = await commentWithAccess(req.params.cid, me);
-  // The author, or the owner (moderation). Editors can resolve but not delete others' words.
-  if (!comment.authorId.equals(me) && access.role !== 'owner') throw forbidden();
-  const ids = [
-    comment._id,
-    ...(await Comment.find({ parentId: comment._id }).select('_id')).map((c) => c._id),
-  ];
+  // The author while they may still comment, or the owner (moderation). Editors can resolve
+  // but not delete others' words.
+  const isOwner = access.role === 'owner';
+  const isAuthor = comment.authorId.equals(me) && canOnDocument(access, 'document:comment');
+  if (!isAuthor && !isOwner) throw forbidden();
+  const replies = await Comment.find({ parentId: comment._id }).select('_id authorId');
+  // Deleting a thread deletes its replies, so only the owner may remove other people's replies.
+  if (!isOwner && replies.some((r) => !r.authorId.equals(me)))
+    throw conflict('Others have replied to this thread. Resolve it instead.');
+  const ids = [comment._id, ...replies.map((r) => r._id)];
   await Comment.deleteMany({ _id: { $in: ids } });
   await Notification.deleteMany({ refId: { $in: ids } });
   announce(String(comment.documentId));

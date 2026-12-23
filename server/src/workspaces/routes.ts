@@ -14,7 +14,7 @@ import { revokeCollab } from '../collab/revoke';
 import { HttpError, conflict, notFound } from '../lib/httpError';
 import { accessOf, requireWorkspaceRole as role, roleOf } from '../middleware/requireRole';
 import { DocumentModel } from '../models/Document';
-import { ShareLink } from '../models/ShareLink';
+import { purgeDocuments } from '../documents/purge';
 import { User } from '../models/User';
 import { Workspace, type WorkspaceDoc } from '../models/Workspace';
 
@@ -89,7 +89,7 @@ workspaceRoutes.delete('/:id', role('workspace:delete'), async (_req, res) => {
   const { workspace } = accessOf(res);
   const ids = await documentIdsOf(workspace);
   await DocumentModel.deleteMany({ workspaceId: workspace._id });
-  await ShareLink.deleteMany({ documentId: { $in: ids } });
+  await purgeDocuments(ids);
   await workspace.deleteOne();
   revokeCollab(ids);
   res.status(204).end();

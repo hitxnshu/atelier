@@ -18,6 +18,11 @@ export const AUTO_EVERY_MS = 10 * 60 * 1000;
 export const AUTO_EVERY_CHANGES = 300;
 /** Older automatic versions are deleted beyond this many. Manual and restore points are kept. */
 export const KEEP_AUTO = 100;
+/**
+ * Saved and restore versions kept per document, the oldest dropped first. WHY a cap: each one
+ * is a full copy of the document, and anyone with edit rights can make them.
+ */
+export const KEEP_SAVED = 50;
 /** Above this many characters (old + new), stats show the net change instead of a full diff. */
 const MAX_DIFF_CHARS = 200_000;
 
@@ -109,14 +114,19 @@ export async function takeSnapshot(
     authors: [...(changes?.authors ?? [])].map((id) => new Types.ObjectId(id)),
     stats: textStats(prev?.text ?? '', plainText(doc)),
   });
-  if (kind === 'auto') await pruneAuto(documentId);
+  if (kind === 'auto') await prune(documentId, ['auto'], KEEP_AUTO);
+  else await prune(documentId, ['manual', 'restore'], KEEP_SAVED);
   return snapshot;
 }
 
-async function pruneAuto(documentId: string): Promise<void> {
-  const old = await Snapshot.find({ documentId, kind: 'auto' })
-    .sort({ createdAt: -1 })
-    .skip(KEEP_AUTO)
+async function prune(
+  documentId: string,
+  kinds: ('auto' | 'manual' | 'restore')[],
+  keep: number,
+): Promise<void> {
+  const old = await Snapshot.find({ documentId, kind: { $in: kinds } })
+    .sort({ createdAt: -1, _id: -1 })
+    .skip(keep)
     .select('_id');
   if (old.length) await Snapshot.deleteMany({ _id: { $in: old.map((s) => s._id) } });
 }

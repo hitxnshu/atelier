@@ -1,7 +1,11 @@
 import type { Express } from 'express';
 import request from 'supertest';
 import * as Y from 'yjs';
-import { AUTO_EVERY_CHANGES } from '../src/history/snapshots';
+import { VERSIONS_PER_WINDOW } from '../src/auth/rateLimits';
+import { AUTO_EVERY_CHANGES, KEEP_SAVED, takeSnapshot } from '../src/history/snapshots';
+import { redis } from '../src/lib/redis';
+import { Comment } from '../src/models/Comment';
+import { Notification } from '../src/models/Notification';
 import { Snapshot } from '../src/models/Snapshot';
 import { addParagraph, startCollab, textOf, until } from './collabHelpers';
 import { signup, start, stop } from './helpers';
@@ -38,6 +42,11 @@ beforeAll(async () => {
     await as(owner, 'post', `/workspaces/${wsId}/members`).send({ email: u.email, role });
 }, 30_000);
 afterAll(stop);
+// Tests here save many versions in a row; the limit gets its own test below.
+beforeEach(async () => {
+  for await (const keys of redis.scanIterator({ MATCH: 'rl:versions:*' }))
+    if (keys.length) await redis.del(keys);
+});
 
 test('everyone who can read sees history; only editors save or restore', async () => {
   const s = await startCollab();
@@ -139,3 +148,52 @@ test('automatic versions record who changed what, with real character counts', a
     await s.stop();
   }
 }, 30_000);
+
+test(`only the newest ${KEEP_SAVED} saved versions are kept`, async () => {
+  const id = await newDoc();
+  const doc = new Y.Doc();
+  addParagraph(doc.getXmlFragment('default'), 'Same text');
+  for (let i = 0; i < KEEP_SAVED + 5; i++)
+    await takeSnapshot(id, doc, i % 2 ? 'restore' : 'manual', { label: `v${i}` });
+  const kept = await Snapshot.find({ documentId: id }).sort({ createdAt: 1, _id: 1 });
+  expect(kept).toHaveLength(KEEP_SAVED);
+  expect(kept[0]?.label).toBe('v5'); // the oldest five went
+});
+
+test(`at most ${VERSIONS_PER_WINDOW} versions saved or restored per person in 15 minutes`, async () => {
+  const s = await startCollab();
+  try {
+    const id = await newDoc();
+    const v = (await as(editor, 'post', `/documents/${id}/versions`).send({}).expect(201)).body
+      .version.id as string;
+    for (let i = 1; i < VERSIONS_PER_WINDOW; i++)
+      await as(editor, 'post', `/documents/${id}/versions/${v}/restore`).expect(204);
+    const res = await as(editor, 'post', `/documents/${id}/versions`).send({}).expect(429);
+    expect(res.body.error.code).toBe('rate_limited');
+    await as(owner, 'post', `/documents/${id}/versions`).send({}).expect(201);
+  } finally {
+    await s.stop();
+  }
+}, 30_000);
+
+test('deleting a document deletes its versions, comments and notifications', async () => {
+  const s = await startCollab();
+  try {
+    const id = await newDoc();
+    await as(owner, 'post', `/documents/${id}/versions`).send({}).expect(201);
+    const anchor = { anchor: { type: null, tname: 'default', item: null, assoc: 0 }, head: null };
+    await as(editor, 'post', `/documents/${id}/comments`)
+      .send({ text: 'Hi', anchor, mentions: [owner.id] })
+      .expect(201);
+    expect(await Notification.countDocuments({ documentId: id })).toBe(1);
+    await request(app)
+      .delete(`/api/documents/${id}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .expect(204);
+    expect(await Snapshot.countDocuments({ documentId: id })).toBe(0);
+    expect(await Comment.countDocuments({ documentId: id })).toBe(0);
+    expect(await Notification.countDocuments({ documentId: id })).toBe(0);
+  } finally {
+    await s.stop();
+  }
+});
