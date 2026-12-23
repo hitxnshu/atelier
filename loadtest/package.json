@@ -5,7 +5,8 @@
   "description": "Many simulated editors in one document: latency, convergence and server load.",
   "scripts": {
     "run": "node --env-file=../server/.env --import tsx run.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test localMongo.test.ts"
   },
   "dependencies": {
     "@atelier/server": "0.1.0",

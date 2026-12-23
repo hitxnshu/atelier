@@ -13,6 +13,7 @@
  * Seeds its own users, workspace and document in the LOCAL database only (refuses anything else).
  * Prints a summary and writes it to results/<label>.json.
  */
+import { isLocalMongo } from './localMongo';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
 import { resolve } from 'node:path';
@@ -56,8 +57,7 @@ const stats = (values: number[]) => {
 async function seed() {
   const uri = process.env.MONGO_URI ?? '';
   // WHY: this creates users and documents directly. It must never touch a real database.
-  if (!/^mongodb:\/\/(127\.0\.0\.1|localhost)[:/]/.test(uri))
-    throw new Error('Refusing to run: MONGO_URI is not a local database.');
+  if (!isLocalMongo(uri)) throw new Error('Refusing to run: MONGO_URI is not a local database.');
   await mongoose.connect(uri);
   const tag = Date.now().toString(36);
   const users = await User.insertMany(
