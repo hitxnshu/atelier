@@ -27,6 +27,9 @@ services:
         value: 'true'
       - key: TRUST_PROXY
         value: '1'
+      # One instance: syncing documents between instances through Redis would only add traffic.
+      - key: COLLAB_REDIS
+        value: 'false'
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
@@ -36,4 +39,7 @@ services:
       - key: MONGO_URI
         sync: false
       - key: REDIS_URL
+        sync: false
+      # Optional. Without it the AI features are off. Typed into Render's dashboard, never here.
+      - key: ANTHROPIC_API_KEY
         sync: false

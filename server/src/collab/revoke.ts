@@ -11,13 +11,13 @@
  * frame on, so the browser only noticed when keep-alive pings failed, about 17 seconds later.
  * Dropping the TCP connection shortly after the close frame forces the proxy to drop the client.
  *
- * WHY Redis pub/sub: with several server processes (Day 5), the REST request that changes access
+ * WHY Redis pub/sub: with several server processes, the REST request that changes access
  * can reach a different process from the one holding the person's WebSocket. Every process
  * subscribes and closes its own matching sockets.
  */
-import { randomUUID } from 'node:crypto';
 import { ACCESS_CHANGED_SIGNAL } from '@atelier/shared';
 import { z } from 'zod';
+import { INSTANCE_ID } from '../lib/instance';
 import { logger } from '../lib/logger';
 import { redis } from '../lib/redis';
 import type { CollabContext } from './collab';
@@ -26,11 +26,9 @@ import { getCollab, registerCollab } from './registry';
 /** WebSocket close code meaning "your access changed, reconnect to find out". */
 export const ACCESS_CHANGED = { code: 4003, reason: 'Access changed' };
 export const REVOKE_CHANNEL = 'collab:revoke';
+export const SIGNAL_CHANNEL = 'collab:signal';
 /** How long a closed socket may wait for the browser's close reply before it is dropped. */
 export const CLOSE_GRACE_MS = 500;
-
-/** Identifies this process, so it skips its own messages (it already closed its sockets). */
-const INSTANCE_ID = randomUUID();
 
 const revokeMessageSchema = z.object({
   from: z.string().max(64),
@@ -41,6 +39,12 @@ const revokeMessageSchema = z.object({
     .optional(),
 });
 type RevokeMessage = z.infer<typeof revokeMessageSchema>;
+
+const signalMessageSchema = z.object({
+  from: z.string().max(64),
+  documentId: z.string().regex(/^[a-f\d]{24}$/i),
+  payload: z.string().max(64),
+});
 
 // Re-exported so existing callers keep one import for revocation set-up.
 export { registerCollab };
@@ -89,6 +93,45 @@ export function revokeCollab(documentIds: string[], userIds?: string[]): number 
   return closed;
 }
 
+/** Sends a stateless message to this process's connections to one document. */
+function signalLocal(documentId: string, payload: string): number {
+  const doc = getCollab()?.documents.get(documentId);
+  if (!doc) return 0;
+  // Per connection, not doc.broadcastStateless: with the Redis extension on, that would also
+  // publish it to the other instances, which already get it from the bus below.
+  const connections = doc.getConnections();
+  for (const connection of connections) connection.sendStateless(payload);
+  return connections.length;
+}
+
+/**
+ * Tells every open editor of a document, on every server process, that something changed (for
+ * example its comments). WHY a bus: the REST request that made the change can land on a process
+ * that does not have the document open at all. The message carries no content, only a signal.
+ */
+export function signalDocument(documentId: string, payload: string): number {
+  const sent = signalLocal(documentId, payload);
+  if (redis.isReady) {
+    redis
+      .publish(SIGNAL_CHANNEL, JSON.stringify({ from: INSTANCE_ID, documentId, payload }))
+      .catch((err: unknown) => logger.error({ err }, 'signal publish failed'));
+  }
+  return sent;
+}
+
+/** Applies a signal from another process. Exported for tests. */
+export function handleSignalMessage(raw: string): number {
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return 0;
+  }
+  const parsed = signalMessageSchema.safeParse(data);
+  if (!parsed.success || parsed.data.from === INSTANCE_ID) return 0;
+  return signalLocal(parsed.data.documentId, parsed.data.payload);
+}
+
 /** Applies a revoke message from another process. Exported for tests. */
 export function handleRevokeMessage(raw: string): number {
   let data: unknown;
@@ -103,7 +146,7 @@ export function handleRevokeMessage(raw: string): number {
 }
 
 /**
- * Subscribes this process to revocations from the others. A subscribed Redis connection can do
+ * Subscribes this process to revocations and signals from the others. A subscribed Redis connection can do
  * nothing else, hence a dedicated duplicate. Returns a function that unsubscribes and closes it.
  */
 export async function startRevokeBus(): Promise<() => Promise<void>> {
@@ -111,8 +154,9 @@ export async function startRevokeBus(): Promise<() => Promise<void>> {
   sub.on('error', (err: Error) => logger.error({ err }, 'revoke bus redis error'));
   await sub.connect();
   await sub.subscribe(REVOKE_CHANNEL, (raw) => void handleRevokeMessage(raw));
+  await sub.subscribe(SIGNAL_CHANNEL, (raw) => void handleSignalMessage(raw));
   return async () => {
-    await sub.unsubscribe(REVOKE_CHANNEL).catch(() => undefined);
+    await sub.unsubscribe([REVOKE_CHANNEL, SIGNAL_CHANNEL]).catch(() => undefined);
     await sub.close();
   };
 }

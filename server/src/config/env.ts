@@ -23,6 +23,22 @@ const schema = z
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
     // Set by Render on every deploy. Reported by /api/health so a deploy can be confirmed.
     RENDER_GIT_COMMIT: z.string().optional(),
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+    // Names this process in logs and cross-instance messages. Random when unset.
+    INSTANCE_ID: z
+      .string()
+      .regex(/^[\w.-]{1,40}$/)
+      .optional(),
+    // Sync open documents between server instances through Redis (Hocuspocus Redis extension).
+    // Off for a single instance: it would only add Redis traffic on every edit.
+    COLLAB_REDIS: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+    // Optional: without a key the AI features are switched off, not broken.
+    ANTHROPIC_API_KEY: z.string().trim().min(1).optional(),
+    // Each person's daily AI allowance in tokens (input + output). A setting, not a measurement.
+    AI_DAILY_TOKENS: z.coerce.number().int().positive().default(50_000),
   })
   // Different secrets mean a refresh token can never be accepted as an access token.
   .refine((e) => e.JWT_ACCESS_SECRET !== e.JWT_REFRESH_SECRET, {

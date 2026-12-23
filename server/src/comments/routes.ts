@@ -10,7 +10,7 @@ import {
 } from '@atelier/shared';
 import { Router, type Response } from 'express';
 import { userIdOf } from '../auth/requireAuth';
-import { getCollab } from '../collab/registry';
+import { signalDocument } from '../collab/revoke';
 import { forbidden, notFound } from '../lib/httpError';
 import {
   accessOf,
@@ -68,7 +68,7 @@ function toDTO(c: CommentDoc, names: Map<string, string>): CommentDTO {
 
 /** Open editors refetch comments when this arrives. Sends no content, only "something changed". */
 function announce(documentId: string) {
-  getCollab()?.documents.get(documentId)?.broadcastStateless(COMMENTS_CHANGED_SIGNAL);
+  signalDocument(documentId, COMMENTS_CHANGED_SIGNAL);
 }
 
 /** Mounted at /api/documents. */

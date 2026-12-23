@@ -19,10 +19,14 @@ import {
   type Role,
 } from '@atelier/shared';
 import { Database } from '@hocuspocus/extension-database';
+import { Redis as RedisSync } from '@hocuspocus/extension-redis';
+import IORedis from 'ioredis';
 import { maybeAutoSnapshot, recordChange } from '../history/snapshots';
 import { Hocuspocus } from '@hocuspocus/server';
 import { z } from 'zod';
 import { verifyAccess } from '../auth/tokens';
+import { env } from '../config/env';
+import { INSTANCE_ID } from '../lib/instance';
 import { logger } from '../lib/logger';
 import { documentAccessOf } from '../middleware/requireRole';
 import { DocumentModel } from '../models/Document';
@@ -75,7 +79,36 @@ const awarenessStateSchema = z.object({
   cursor: z.object({ anchor: relativePosition, head: relativePosition }).nullable().optional(),
 });
 
-export function createCollab(options: { debounce?: number; maxDebounce?: number } = {}) {
+const log = logger.child({ module: 'collab' });
+
+/**
+ * WHY the Redis extension (when COLLAB_REDIS is on): with several server instances, two people in
+ * one document can be connected to different instances. The extension relays every Yjs update,
+ * presence change and stateless message between instances through Redis pub/sub, so each
+ * instance's copy stays merged, exactly as if they were two more Yjs replicas.
+ *
+ * WHY its lock: it runs first (priority 1000) and takes a Redlock lock before each save. The
+ * instance that loses throws SkipFurtherHooksError, so our Database store below (and the version
+ * snapshot in it) runs on one instance only, instead of every instance writing the same state.
+ */
+function redisSync(identifier: string) {
+  return new RedisSync({
+    createClient: () => new IORedis(env.REDIS_URL, { maxRetriesPerRequest: null }),
+    prefix: 'atelier:collab',
+    identifier,
+  });
+}
+
+export function createCollab(
+  options: {
+    debounce?: number;
+    maxDebounce?: number;
+    /** Tests run two instances in one process, so they choose this per instance. */
+    redisSync?: boolean;
+    identifier?: string;
+  } = {},
+) {
+  const syncAcrossInstances = options.redisSync ?? env.COLLAB_REDIS;
   return new Hocuspocus<CollabContext>({
     quiet: true,
     // Save 2s after the last change, but at least every 10s while people keep typing.
@@ -83,11 +116,28 @@ export function createCollab(options: { debounce?: number; maxDebounce?: number 
     maxDebounce: options.maxDebounce ?? 10_000,
     timeout: 30_000,
     async onAuthenticate({ token, documentName, connectionConfig }) {
-      const context = await authenticate(token, documentName);
+      let context: CollabContext;
+      try {
+        context = await authenticate(token, documentName);
+      } catch (err) {
+        // The reason only, never the token.
+        log.info({ documentName, reason: (err as Error).message }, 'collab connect refused');
+        throw err;
+      }
       // Enforced by Hocuspocus itself: updates from a read-only connection are refused before
       // they touch the document, whatever the client's UI allows.
       connectionConfig.readOnly = !canOnDocument(context, 'document:update');
+      log.info(
+        { documentName, userId: context.userId, readOnly: connectionConfig.readOnly },
+        'collab connected',
+      );
       return context;
+    },
+    async onDisconnect({ documentName, context }) {
+      log.info(
+        { documentName, userId: (context as CollabContext | undefined)?.userId },
+        'collab disconnected',
+      );
     },
     /**
      * WHY presence is stamped here: awareness is free-form data relayed between clients, so a
@@ -117,15 +167,18 @@ export function createCollab(options: { debounce?: number; maxDebounce?: number 
         if (others.has(clientId) && !mine.has(clientId)) removedClients.delete(clientId);
     },
     extensions: [
+      ...(syncAcrossInstances ? [redisSync(options.identifier ?? INSTANCE_ID)] : []),
       new Database({
         fetch: async ({ documentName }) => {
           const doc = await DocumentModel.findById(documentName).select('+ydocState');
           return doc?.ydocState ? new Uint8Array(doc.ydocState) : null;
         },
         store: async ({ documentName, state, document }) => {
+          const started = Date.now();
           // updateOne also bumps updatedAt, so document lists show the latest edit.
           await DocumentModel.updateOne({ _id: documentName }, { ydocState: Buffer.from(state) });
           await maybeAutoSnapshot(documentName, document);
+          log.debug({ documentName, bytes: state.length, ms: Date.now() - started }, 'stored');
         },
       }),
     ],

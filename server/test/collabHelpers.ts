@@ -7,12 +7,24 @@ import { createCollab, flushCollab } from '../src/collab/collab';
 import { registerCollab } from '../src/collab/registry';
 import { attachCollab } from '../src/collab/socket';
 
-/** A real collab server on a random port, registered so REST routes can reach it. */
-export async function startCollab(debounce = 100) {
-  const collab = createCollab({ debounce, maxDebounce: debounce * 5 });
+/**
+ * A real collab server on a random port, registered so REST routes can reach it. With
+ * `redisSync`, several can run side by side as separate "instances" synced through Redis.
+ */
+export async function startCollab(
+  debounce = 100,
+  options: { redisSync?: boolean; identifier?: string; register?: boolean } = {},
+) {
+  const collab = createCollab({
+    debounce,
+    maxDebounce: debounce * 5,
+    redisSync: options.redisSync ?? false,
+    identifier: options.identifier,
+  });
   const http = createServer();
   const wss = attachCollab(http, collab);
-  registerCollab(collab);
+  const register = options.register ?? true;
+  if (register) registerCollab(collab);
   await new Promise<void>((done) => http.listen(0, done));
   const url = `ws://127.0.0.1:${(http.address() as AddressInfo).port}/collab`;
   const providers: HocuspocusProvider[] = [];
@@ -44,7 +56,7 @@ export async function startCollab(debounce = 100) {
       p.destroy();
       p.configuration.websocketProvider.destroy();
     }
-    registerCollab(null);
+    if (register) registerCollab(null);
     await flushCollab(collab);
     for (const c of wss.clients) c.terminate();
     wss.close();
