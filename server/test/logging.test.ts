@@ -14,11 +14,15 @@ function capture() {
     req.log.info({ user: { password: 'nested-password', token: 'nested-token' } }, 'handled');
     res.json({ ok: true });
   });
-  return { app, text: () => lines.join('') };
+  return { app, log, text: () => lines.join('') };
 }
 
 test('secrets never reach the logs: headers, cookies, bodies, tokens, share links', async () => {
-  const { app, text } = capture();
+  const { app, log, text } = capture();
+  // Code that logs raw headers by mistake still gets them redacted.
+  log.info({
+    req: { headers: { authorization: 'Bearer direct-secret', cookie: 'c=direct-cookie' } },
+  });
   await request(app)
     .post('/login')
     .set('Authorization', 'Bearer header-secret')
@@ -34,6 +38,8 @@ test('secrets never reach the logs: headers, cookies, bodies, tokens, share link
     'nested-password',
     'nested-token',
     'raw-share-token-123',
+    'direct-secret',
+    'direct-cookie',
   ])
     expect(out).not.toContain(secret);
   expect(out).toContain('/api/share/[token]/accept');
