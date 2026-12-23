@@ -4,10 +4,16 @@ import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
 import { redis } from '../lib/redis';
 
-// Stored in Redis so the limit is shared when several server instances run (Day 5).
-const limiter = (prefix: string, limit: number, keyGenerator: (req: Request) => string) =>
+// Stored in Redis so the limit is shared when several server instances run.
+const limiter = (
+  prefix: string,
+  limit: number,
+  keyGenerator: (req: Request) => string,
+  windowMs = 15 * 60 * 1000,
+  message = 'Too many attempts. Try again in a few minutes.',
+) =>
   rateLimit({
-    windowMs: 15 * 60 * 1000,
+    windowMs,
     limit,
     keyGenerator,
     standardHeaders: 'draft-8',
@@ -18,7 +24,7 @@ const limiter = (prefix: string, limit: number, keyGenerator: (req: Request) => 
     }),
     handler: (_req, res) => {
       res.status(429).json({
-        error: { code: 'rate_limited', message: 'Too many attempts. Try again in a few minutes.' },
+        error: { code: 'rate_limited', message },
       });
     },
   });
@@ -50,3 +56,14 @@ export const createAuthLimiters = () => ({
  */
 export const createMemberAddLimiter = () =>
   limiter('member-add', 30, (req) => req.userId ?? ip(req));
+
+/** AI requests per person per minute. Each one costs real money, so the cap is tight. */
+export const AI_PER_MINUTE = 10;
+export const createAiLimiter = () =>
+  limiter(
+    'ai',
+    AI_PER_MINUTE,
+    (req) => req.userId ?? ip(req),
+    60 * 1000,
+    'Too many AI requests. Wait a minute and try again.',
+  );

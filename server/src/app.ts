@@ -4,7 +4,9 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import mongoose from 'mongoose';
 import { pinoHttp } from 'pino-http';
-import { createMemberAddLimiter } from './auth/rateLimits';
+import { aiEnabled } from './ai/claude';
+import { aiRoutes, documentAiRoutes } from './ai/routes';
+import { createAiLimiter, createMemberAddLimiter } from './auth/rateLimits';
 import { requireAuth } from './auth/requireAuth';
 import { authRoutes } from './auth/routes';
 import { env } from './config/env';
@@ -46,7 +48,7 @@ export function createApp(): Express {
       up(redis.ping()),
     ]);
     const commit = env.RENDER_GIT_COMMIT?.slice(0, 7) ?? null;
-    res.status(mongo && cache ? 200 : 503).json({ mongo, redis: cache, commit });
+    res.status(mongo && cache ? 200 : 503).json({ mongo, redis: cache, ai: aiEnabled(), commit });
   });
 
   app.use('/api/auth', authRoutes());
@@ -54,14 +56,17 @@ export function createApp(): Express {
   app.use('/api', requireAuth);
   // Rate-limits adding members (see rateLimits.ts). Created here, at startup, not per request.
   app.post('/api/workspaces/:id/members', createMemberAddLimiter());
+  app.post('/api/documents/:id/ai', createAiLimiter());
   app.use('/api/workspaces', workspaceDocumentRoutes, workspaceRoutes);
   app.use(
     '/api/documents',
     documentShareRoutes,
     historyRoutes,
     documentCommentRoutes,
+    documentAiRoutes,
     documentRoutes,
   );
+  app.use('/api/ai', aiRoutes);
   app.use('/api/comments', commentRoutes);
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/share', shareRoutes);

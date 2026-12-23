@@ -8,7 +8,6 @@ import { env } from './config/env';
 import { logger } from './lib/logger';
 import { redis } from './lib/redis';
 import { migrateIndexes } from './models/migrate';
-import './models/later';
 
 async function main() {
   await Promise.all([mongoose.connect(env.MONGO_URI), redis.connect()]);

@@ -9,3 +9,4 @@ export * from './schemas/share';
 export * from './collab';
 export * from './schemas/history';
 export * from './schemas/comment';
+export * from './schemas/ai';
