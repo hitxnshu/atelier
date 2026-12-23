@@ -110,6 +110,32 @@ export async function api<T>(path: string, { method = 'GET', body }: Options = {
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
+/**
+ * A POST whose answer is read as a stream (server-sent events), with the same token handling as
+ * api(): one retry after refreshing an expired token. Errors before the stream starts throw.
+ */
+export async function apiStream(
+  path: string,
+  body: unknown,
+  signal: AbortSignal,
+): Promise<Response> {
+  const send = () =>
+    fetch(`/api${path}`, {
+      method: 'POST',
+      signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+  let res = await send();
+  if (res.status === 401 && accessToken && (await refresh())) res = await send();
+  if (!res.ok || !res.body) throw await toError(res);
+  return res;
+}
+
 export async function logout() {
   const userId = useAuth.getState().user?.id;
   await api('/auth/logout', { method: 'POST' });

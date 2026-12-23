@@ -2,7 +2,7 @@ import type { PresenceUser } from '@atelier/shared';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor, useEditorState, type Editor as TipTap } from '@tiptap/react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { CommentHighlights, setHighlights, type HighlightThread } from '../comments/highlights';
 import { fadeInFocus, setFocused, useFocusMode } from '../lib/focus';
 import { presenceColor } from '../design-system/Avatar';
@@ -26,6 +26,8 @@ interface Props {
   onComment?: () => void;
   /** Hands the editor to the page, which reads selections and anchors from it. */
   onReady?: (editor: TipTap | null) => void;
+  /** More controls beside the formatting toolbar (the AI menu). */
+  toolbarExtra?: ReactNode;
 }
 
 /** Draws someone else's caret. Built with DOM calls, so a name is always text, never HTML. */
@@ -51,6 +53,7 @@ export function Editor({
   onActivateThread,
   onComment,
   onReady,
+  toolbarExtra,
 }: Props) {
   const focused = useFocusMode((s) => s.focused);
   const editor = useEditor({
@@ -122,7 +125,14 @@ export function Editor({
     <div ref={wrapper} className="relative">
       {editable && editor && (
         <div className={`sticky top-3 z-20 mb-8 ${fadeInFocus(focused)}`}>
-          <Toolbar editor={editor} className="w-fit" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Toolbar editor={editor} className="w-fit" />
+            {toolbarExtra && (
+              <div className="rounded-card border border-line bg-surface/80 p-1 shadow-soft backdrop-blur-xl">
+                {toolbarExtra}
+              </div>
+            )}
+          </div>
         </div>
       )}
       <EditorContent editor={editor} />

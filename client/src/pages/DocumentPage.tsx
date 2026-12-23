@@ -1,4 +1,5 @@
 import {
+  type AiUsageDTO,
   canOnDocument,
   presenceUserFor,
   type DocumentAccess,
@@ -11,6 +12,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, useAuth } from '../api/client';
 import { useQuery } from '../api/useQuery';
 import { SharePanel } from '../app/SharePanel';
+import { AiMenu, AiResult, insertContinuation, insertSummary } from '../ai/AiAssist';
+import { useAiStream } from '../ai/useAiStream';
 import { anchorFromSelection, rangeOfAnchor } from '../comments/anchors';
 import { CommentsPanel, type Draft } from '../comments/CommentsPanel';
 import { useComments } from '../comments/useComments';
@@ -107,6 +110,19 @@ function Page({ document: doc, access, onAccessChange }: PageProps) {
     [readers.data, user?.id],
   );
   const openCount = comments.threads.filter((t) => !t.comment.resolvedAt).length;
+
+  // AI: for people who can edit, when the server has it switched on.
+  const aiUsage = useQuery<AiUsageDTO>('/ai/usage');
+  const ai = useAiStream(doc.id, aiUsage.reload);
+  const showAi = canEdit && !!aiUsage.data?.enabled && !preview.selected;
+  function insertAi() {
+    if (!editor || !ai.text) return;
+    // Inserted as this person's own edit, through their permission-checked connection.
+    if (ai.action === 'summarize') insertSummary(editor, ai.text);
+    else insertContinuation(editor, ai.text);
+    ai.reset();
+    toast.success('Added to the document.');
+  }
   const [draft, setDraft] = useState<Draft | null>(null);
   const [activeThread, setActiveThread] = useState<string | null>(null);
   const highlightThreads = useMemo(
@@ -345,6 +361,7 @@ function Page({ document: doc, access, onAccessChange }: PageProps) {
           {preview.bytes ? <PreviewEditor state={preview.bytes} /> : <Skeleton className="h-40" />}
         </div>
       )}
+      {showAi && ai.action === 'summarize' && <AiResult ai={ai} onInsert={insertAi} />}
       {/* Kept mounted while previewing, so the live editor keeps its place and connection. */}
       <div className="mt-8" hidden={!!preview.selected}>
         {status === 'denied' ? (
@@ -359,11 +376,21 @@ function Page({ document: doc, access, onAccessChange }: PageProps) {
             onActivateThread={openThread}
             onComment={canComment ? startComment : undefined}
             onReady={setEditor}
+            toolbarExtra={
+              showAi && aiUsage.data ? (
+                <AiMenu
+                  usage={aiUsage.data}
+                  busy={ai.status === 'streaming'}
+                  onRun={(action) => void ai.run(action)}
+                />
+              ) : null
+            }
           />
         ) : (
           <Skeleton className="h-40" />
         )}
       </div>
+      {showAi && ai.action === 'continue' && <AiResult ai={ai} onInsert={insertAi} />}
       {historyOpen && (
         <HistoryPanel
           documentId={doc.id}
