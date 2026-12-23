@@ -63,7 +63,7 @@ async function authenticate(token: string, documentName: string): Promise<Collab
     User.findById(userId),
   ]);
   const workspace = doc && (await Workspace.findById(doc.workspaceId));
-  // Same rule as REST: workspace role or share-link (guest) role, whichever is stronger.
+  // Same rule as REST (documentAccessOf): membership if any, otherwise a share-link guest role.
   const access = doc && user ? documentAccessOf(doc, workspace, userId) : null;
   // A missing document and a non-member look the same, so ids cannot be probed.
   if (!user || !access || !canOnDocument(access, 'document:read')) throw deny('no access');
@@ -233,17 +233,8 @@ export function createCollab(
  * so a restart never loses the last 10 seconds of typing.
  */
 export async function flushCollab(collab: Hocuspocus<CollabContext>): Promise<void> {
-  collab.isShuttingDown = true;
-  await new Promise<void>((resolve) => {
-    collab.configuration.extensions.push({
-      afterUnloadDocument: async ({ instance }) => {
-        if (instance.getDocumentsCount() === 0) resolve();
-      },
-    });
-    if (collab.getDocumentsCount() === 0) resolve();
-    collab.retryFailedStores();
-    collab.closeConnections();
-    collab.flushPendingStores();
-  });
+  // destroy() closes connections, saves pending changes, waits for every document to unload,
+  // then runs the extensions' onDestroy (the Redis extension closes its connections there).
+  await collab.destroy();
   logger.info('collab documents saved');
 }
