@@ -9,7 +9,7 @@ brackets.
 > ATELIER is a collaborative document editor, a small Notion. Several people type in the same
 > document at once and see each other's cursors. It has workspaces with four roles, share links
 > for guests, version history with live restore, comments with mentions, offline editing, and AI
-> Summarize and Continue writing that streams from Claude.
+> Summarize and Continue writing that streams from Claude or Gemini.
 >
 > The editor is TipTap on Yjs, a CRDT, so concurrent edits merge without locks. The server is
 > Express plus Hocuspocus for the WebSocket side, with MongoDB for documents and Redis for

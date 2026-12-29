@@ -3,7 +3,8 @@
 A real-time collaborative workspace, a small Notion. Several people write in the same document at
 once and see each other's cursors. Workspaces have roles, documents can be shared by link, every
 document has a version history you can scrub through and restore, and you can comment, mention
-people, keep writing offline, and ask Claude to summarize or continue your text.
+people, keep writing offline, and ask an AI (Claude or Google Gemini) to summarize or continue
+your text.
 
 **Live:** https://atelier-sigma-five.vercel.app (the API sleeps when idle on Render's free tier, so
 the first request can take up to a minute)
@@ -24,19 +25,20 @@ the first request can take up to a minute)
 - **Offline.** Keep typing without a connection; edits survive closing the tab and merge when
   you're back.
 - **AI.** Summarize a document into bullet points, or continue writing in the same voice,
-  streamed from Claude, then insert it with one click. Editors only, with daily allowances.
+  streamed from Claude or Gemini, then insert it with one click. Editors only, with daily
+  allowances.
 - **Scales out.** Run several API instances behind nginx; documents stay in sync through Redis.
 
 ## Stack
 
-| Part    | Tech                                                                                   |
-| ------- | -------------------------------------------------------------------------------------- |
-| Client  | React 19, Vite, TipTap 3, Yjs, y-indexeddb, Tailwind CSS, Zustand                      |
-| Server  | Node, Express 5, Hocuspocus 4 (Yjs WebSocket server), Mongoose, Zod, pino              |
-| Data    | MongoDB (documents, versions, comments), Redis (sessions, rate limits, cross-instance) |
-| AI      | Claude API (`claude-opus-5-5`) via `@anthropic-ai/sdk`, streamed as server-sent events |
-| Shared  | `shared/`: roles and `can()`, Zod schemas, types used by both sides                    |
-| Hosting | Vercel (client), Render (API), MongoDB Atlas, Upstash Redis                            |
+| Part    | Tech                                                                                                                                 |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Client  | React 19, Vite, TipTap 3, Yjs, y-indexeddb, Tailwind CSS, Zustand                                                                    |
+| Server  | Node, Express 5, Hocuspocus 4 (Yjs WebSocket server), Mongoose, Zod, pino                                                            |
+| Data    | MongoDB (documents, versions, comments), Redis (sessions, rate limits, cross-instance)                                               |
+| AI      | Claude (`claude-opus-5-5`, `@anthropic-ai/sdk`) or Gemini (`gemini-3.5-flash-lite`, `@google/genai`), streamed as server-sent events |
+| Shared  | `shared/`: roles and `can()`, Zod schemas, types used by both sides                                                                  |
+| Hosting | Vercel (client), Render (API), MongoDB Atlas, Upstash Redis                                                                          |
 
 ## Quick start
 
@@ -53,9 +55,10 @@ npm run dev                           # client on http://localhost:5173, API on 
 Open http://localhost:5173, create an account, then a workspace and a document. Open the same
 document in a second browser (or a private window) signed in as someone else to see live editing.
 
-**AI (optional).** On your own machine, sign in with `ant auth login` (the Claude CLI) and set
-`AI_LOCAL_SIGNIN=true` in `server/.env`, or set `ANTHROPIC_API_KEY`. Without either, the AI menu
-is hidden.
+**AI (optional).** Set `GEMINI_API_KEY` in `server/.env` (Google AI Studio has a free tier), or
+use Claude: sign in with `ant auth login` (the Claude CLI) and set `AI_LOCAL_SIGNIN=true`, or set
+`ANTHROPIC_API_KEY`. Without any of these, the AI menu is hidden. The live site runs on Gemini's
+free tier, where Google may use the text sent to improve its products; the AI menu says so.
 
 ## Scripts
 
@@ -85,7 +88,9 @@ Server tests need MongoDB and Redis running (`docker compose up -d`).
 | `TRUST_PROXY`                               | Number of proxies in front, so rate limits see the real client IP      |
 | `LOG_LEVEL`, `INSTANCE_ID`                  | Logging                                                                |
 | `COLLAB_REDIS`                              | `true` to sync documents across several instances                      |
-| `ANTHROPIC_API_KEY`                         | Turns AI on                                                            |
+| `ANTHROPIC_API_KEY`                         | Turns AI on with Claude                                                |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`            | Turns AI on with Gemini (model default `gemini-3.5-flash-lite`)        |
+| `AI_PROVIDER`                               | `claude` or `gemini`. Unset: Claude if it has a key, otherwise Gemini  |
 | `AI_LOCAL_SIGNIN`                           | Development only: use this machine's `ant auth login` instead of a key |
 | `AI_DAILY_TOKENS`, `AI_GLOBAL_DAILY_TOKENS` | Daily AI allowance per person, and for everyone together               |
 

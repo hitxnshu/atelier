@@ -134,8 +134,9 @@ it builds.
 
 **Other**
 
-- **Real-Claude streaming has not been run yet.** It needs your sign-in (section 10). All AI tests
-  use a fake Claude, and AI is off on the live site until you add a key in Render.
+- **Real-Claude streaming has not been run.** Claude is billed per request, so the live demo uses
+  Gemini's free tier instead (see "Added after the report"). The Claude path is covered by tests
+  with a fake model only.
 - **Shortcut: token estimates.** A reservation and a stopped stream's output are estimated from
   character counts.
 - **Shortcut: the comment list returns the newest 1,000**, without paging.
@@ -220,13 +221,35 @@ c2df3e4 docs: load test results
 - **CI** passed on `6c9c550`. Render serves `6c9c550` (later commits touched only Vercel files).
   Vercel serves the build with the font preloads, after `00fc8e7`.
 
+## Added after the report: Gemini as a second AI provider
+
+You wanted the AI working on the live site for free. Claude has no free tier, so Gemini was added
+behind the same interface.
+
+- **What changed.** `server/src/ai/provider.ts` chooses the model: `AI_PROVIDER` if set,
+  otherwise Claude if it has credentials, then Gemini. `server/src/ai/gemini.ts` streams from
+  `gemini-3.5-flash-lite` (`GEMINI_MODEL`) with low thinking. Thinking tokens count as output,
+  and a safety finish or a blocked prompt is a refusal. Permissions, reservations, rate limits,
+  streaming and logging are unchanged. `/api/health` and `/api/ai/usage` now report the provider.
+- **Privacy note.** On Google's free tier, Google may use prompts to improve its products. The AI
+  menu says so whenever Gemini is in use.
+- **Shortcut: the model choice.** `gemini-3.8-flash` didn't answer within 90 seconds on this key
+  on 2026-12-30, so the default is `gemini-3.5-flash-lite`, which answered in 1.4 seconds. The
+  free tier's request limits weren't in the docs I read, so none are quoted here.
+- **Bug found by the real run.** The inserted "Summary" heading was an h3 directly under the
+  page's h1, which axe flagged. It is now an h2.
+- **Tests.** 8 new (provider choice, reading Gemini's stream, refusals, aborts, errors), all with a
+  fake SDK. Five deliberate breaks of the new code were each caught. **111 tests pass** in all:
+  7 shared, 94 server, 9 client, 1 load test.
+- **Real run, locally against Gemini:** day5 17/17 with AI. Summarize finished in 1,086 ms and
+  Continue writing in 3,993 ms on the second run (1,630 ms and 1,050 ms on the first). The
+  logged usage per request was 127–218 input tokens and 48–93 output tokens. No page errors, and
+  the key appears nowhere in the logs.
+
 ## 10. What's left for you
 
-1. **Sign in to Claude on this machine** so I can run the real-Claude check (Summarize and Continue
-   writing streaming, Insert showing up in a second browser, axe on the AI card). Type
-   `! ant auth login` at the Claude Code prompt and approve in the browser. Paste nothing in chat.
-   If Claude Code ever warns that its own `/login` is expiring, run `/login` first.
-2. **To turn AI on live:** add `ANTHROPIC_API_KEY` in Render > Environment yourself. Never paste
-   it in chat.
-3. Day 2 step 8 (a Render redeploy mid-session), if you still want it checked.
-4. Reset the Upstash password if you haven't since Day 1.
+1. **Reset the Upstash password** if you haven't since Day 1. The old one was printed in Render's
+   build logs. Then update `REDIS_URL` in Render.
+2. Day 2 step 8 (a Render redeploy mid-session), if you still want it checked.
+3. Optional: to use Claude instead of Gemini, add `ANTHROPIC_API_KEY` in Render (it is billed per
+   request). Claude wins automatically when both keys are set.

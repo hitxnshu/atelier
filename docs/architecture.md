@@ -28,7 +28,7 @@ flowchart LR
   end
   Mongo[(MongoDB Atlas<br/>users, workspaces,<br/>document state, versions,<br/>comments, AI usage)]
   Redis[(Upstash Redis<br/>refresh tokens, rate limits,<br/>revoke and signal bus,<br/>collab fan-out)]
-  Claude[Claude API<br/>claude-opus-5-5]
+  Claude[Claude API or Gemini API<br/>one provider, chosen by settings]
 
   UI -- HTTPS --> Rewrite --> REST
   YD -- WebSocket --> HP
@@ -174,12 +174,12 @@ sequenceDiagram
   participant B as Browser
   participant API as /api/documents/:id/ai
   participant H as Hocuspocus (live doc)
-  participant C as Claude
+  participant C as Claude or Gemini
   B->>API: POST {action}
   API->>API: auth, editor rights, Zod, per-person and per-network limits
   API->>H: read the live text
   API->>API: reserve tokens (per person, then server-wide)
-  API->>C: stream (claude-opus-5-5, effort low)
+  API->>C: stream (claude-opus-5-5 effort low, or gemini-3.5-flash-lite thinking low)
   C-->>API: text deltas
   API-->>B: server-sent events: delta, delta, ..., done
   API->>API: settle the reservation to the real usage
@@ -195,11 +195,16 @@ sequenceDiagram
   closing tag inside it escaped, and the system prompt says so.
 - **Cost controls.** 10 requests a minute per person and 60 per network. A daily allowance per
   person (50,000 tokens by default) and for the whole server (2,000,000). Each request reserves
-  its worst case atomically before calling Claude, then settles to the real figure, so parallel
+  its worst case atomically before calling the model, then settles to the real figure, so parallel
   requests can't overshoot. A stopped request is charged for the text that streamed. Closing the
   tab aborts the call.
-- **Refusals.** The server-side fallback beta (`fallbacks: "default"`) retries a safety refusal
-  on a suitable model. If Claude still declines, the browser gets an error event, not text.
+- **Refusals.** On Claude, the server-side fallback beta (`fallbacks: "default"`) retries a safety
+  refusal on a suitable model. On Gemini, a safety finish reason or a blocked prompt counts as a
+  refusal. Either way the browser gets an error event, not text.
+- **Two providers, one interface.** `server/src/ai/provider.ts` picks Claude or Gemini
+  (`AI_PROVIDER`, or whichever has a key, Claude first). Permissions, the reservation, the
+  streaming and the logging don't change. Gemini exists so the live demo can run on a free tier.
+  A provider that is chosen but has no key means AI is off, never a silent switch.
 
 ## Running more than one instance
 
