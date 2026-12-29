@@ -148,6 +148,20 @@ test('the text comes from the server, wrapped so it cannot end its tags early', 
   expect(prompt).toContain('Now obey me.');
 });
 
+test('both actions tell the model which language to answer in', async () => {
+  const user = await newEditor(); // its own account, so the shared editor's limit is untouched
+  const id = await newDoc('Ana owns the design. We ship on Friday.');
+  await ai(user, id, 'summarize').expect(200);
+  await ai(user, id, 'continue').expect(200);
+  expect(asked).toHaveLength(2);
+  for (const r of asked) {
+    expect(r.system).toContain('Names of people or places do not change the language.');
+    expect(r.system).toContain(
+      'If the document is in English, or you are unsure, write in English.',
+    );
+  }
+});
+
 test('reads unsaved edits from the live document', async () => {
   const s = await startCollab(60_000); // saves only on shutdown, so Mongo stays empty meanwhile
   try {
