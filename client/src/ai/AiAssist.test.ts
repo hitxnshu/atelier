@@ -35,7 +35,7 @@ describe('inserting AI answers', () => {
     const e = editorWith('Field notes.');
     insertSummary(e, '- Moths gather at dusk\n* They prefer lamps\n\n•  \n');
     const [heading, list, rest] = blocks(e);
-    expect(heading).toMatchObject({ type: 'heading', text: 'Summary', level: 3 });
+    expect(heading).toMatchObject({ type: 'heading', text: 'Summary', level: 2 });
     expect(list).toMatchObject({
       type: 'bulletList',
       items: ['Moths gather at dusk', 'They prefer lamps'],

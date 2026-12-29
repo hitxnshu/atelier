@@ -13,7 +13,7 @@ const paragraph = (text: string): JSONContent => ({
   content: [{ type: 'text', text }],
 });
 
-/** "- point" lines become a bulleted list under a small "Summary" heading, at the top. */
+/** "- point" lines become a bulleted list under a "Summary" heading (h2: the title is the h1), at the top. */
 export function insertSummary(editor: Editor, text: string) {
   const points = text
     .split('\n')
@@ -23,7 +23,7 @@ export function insertSummary(editor: Editor, text: string) {
   editor
     .chain()
     .insertContentAt(0, [
-      { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: 'Summary' }] },
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Summary' }] },
       {
         type: 'bulletList',
         content: points.map((p) => ({ type: 'listItem', content: [paragraph(p)] })),
@@ -111,6 +111,13 @@ export function AiMenu({ usage, busy, onRun }: MenuProps) {
         {count.format(usage.used)} of {count.format(usage.limit)} tokens today
         {left === 0 && ' · resets at midnight UTC'}
       </p>
+      {usage.provider === 'gemini' && (
+        // Google's free tier may use prompts to improve its products: people should know.
+        <p className="mt-2 max-w-64 px-3 text-xs text-muted">
+          Runs on Google Gemini. On Google&rsquo;s free tier, Google may use the document text to
+          improve its products.
+        </p>
+      )}
     </Popover>
   );
 }
