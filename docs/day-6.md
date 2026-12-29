@@ -245,6 +245,9 @@ behind the same interface.
   Continue writing in 3,993 ms on the second run (1,630 ms and 1,050 ms on the first). The
   logged usage per request was 127–218 input tokens and 48–93 output tokens. No page errors, and
   the key appears nowhere in the logs.
+- **Live, on the deployed app (`abaf258`):** `/api/health` shows `"aiProvider":"gemini"`, and
+  day5 passes 17/17 with AI. Summarize finished in 2,168 ms and Continue writing in 7,970 ms.
+  No page errors.
 
 ## 10. What's left for you
 
