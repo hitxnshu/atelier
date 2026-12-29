@@ -239,12 +239,18 @@ behind the same interface.
 - **Bug found by the real run.** The inserted "Summary" heading was an h3 directly under the
   page's h1, which axe flagged. It is now an h2.
 - **Tests.** 8 new (provider choice, reading Gemini's stream, refusals, aborts, errors), all with a
-  fake SDK. Five deliberate breaks of the new code were each caught. **111 tests pass** in all:
-  7 shared, 94 server, 9 client, 1 load test.
+  fake SDK. Five deliberate breaks of the new code were each caught. 111 tests passed at that
+  point: 7 shared, 94 server, 9 client, 1 load test.
 - **Real run, locally against Gemini:** day5 17/17 with AI. Summarize finished in 1,086 ms and
   Continue writing in 3,993 ms on the second run (1,630 ms and 1,050 ms on the first). The
   logged usage per request was 127–218 input tokens and 48–93 output tokens. No page errors, and
   the key appears nowhere in the logs.
+- **Bug you found: summaries in the wrong language.** "Write in the same language as the
+  document" made Flash-Lite answer an English document in Portuguese, then Spanish, twice in a
+  row (the name "Ana" was enough). Both actions now spell the rule out: the language most
+  sentences are in, names don't count, English when unsure. Measured afterwards: 34 of 34
+  answers in the document's language (English and French tested; 3 more requests got Google
+  "busy" errors). A test checks both actions send the rule. **112 tests pass** now (95 server).
 - **Live, on the deployed app (`abaf258`):** `/api/health` shows `"aiProvider":"gemini"`, and
   day5 passes 17/17 with AI. Summarize finished in 2,168 ms and Continue writing in 7,970 ms.
   No page errors.

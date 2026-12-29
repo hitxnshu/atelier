@@ -20,7 +20,7 @@ MongoDB, Redis, Claude and Gemini APIs · [live](https://atelier-sigma-five.verc
   to editors, with atomic token
   reservations against per-person and server-wide daily caps, so parallel requests can't
   overshoot the budget [docs/architecture.md, `server/test/ai.test.ts`].
-- Wrote 111 automated tests (permissions on every route and the socket, revocation, multi-instance
+- Wrote 112 automated tests (permissions on every route and the socket, revocation, multi-instance
   sync, AI limits, log redaction), mutation-checking the security ones; ran a security review that found
   and fixed 3 medium-severity issues (AI cost accounting, the budget race, unbounded storage)
   [docs/day-6.md].
