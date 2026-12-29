@@ -11,6 +11,8 @@ export const MAX_AI_CHARS = 60_000;
 
 export interface AiUsageDTO {
   enabled: boolean;
+  /** Which model answers, so the menu can say where the text goes. Null when AI is off. */
+  provider: 'claude' | 'gemini' | null;
   /** Tokens (input + output) used today, UTC. */
   used: number;
   limit: number;

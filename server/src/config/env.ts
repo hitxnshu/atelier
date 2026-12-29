@@ -41,6 +41,22 @@ const schema = z
       .trim()
       .optional()
       .transform((v) => v || undefined), // an empty value (as compose passes) means "not set"
+    // Optional: Google Gemini, which has a free tier. Same handling as the Claude key.
+    GEMINI_API_KEY: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v || undefined),
+    // Shortcut: the default is the model that worked on a free key on 2026-12-30.
+    GEMINI_MODEL: z
+      .string()
+      .regex(/^[\w.-]{1,60}$/)
+      .default('gemini-3.5-flash-lite'),
+    // Which model AI uses. Unset: Claude if it has credentials, otherwise Gemini.
+    AI_PROVIDER: z
+      .enum(['claude', 'gemini', ''])
+      .optional()
+      .transform((v) => v || undefined),
     // Development only: use this machine's `ant auth login` sign-in instead of an API key.
     AI_LOCAL_SIGNIN: z
       .enum(['true', 'false'])

@@ -1,7 +1,7 @@
 /**
  * The daily AI allowance, per person and for the whole server.
  *
- * WHY reserve before calling Claude: checking "used < limit" and adding the real usage only
+ * WHY reserve before calling the model: checking "used < limit" and adding the real usage only
  * afterwards lets ten parallel requests all pass the check and overshoot the allowance several
  * times over. Each request first atomically reserves its worst case (its input estimate plus
  * max_tokens), is refused if the allowance was already gone before it, and then settles to the

@@ -24,6 +24,7 @@ export const REDACT_PATHS = [
   '*.refreshToken',
   '*.apiKey',
   '*.ANTHROPIC_API_KEY',
+  '*.GEMINI_API_KEY',
 ];
 
 export function createLogger(destination?: DestinationStream): Logger {

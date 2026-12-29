@@ -10,3 +10,8 @@ process.env.CLIENT_ORIGIN = 'http://localhost:5173';
 process.env.COOKIE_SECURE = 'false';
 // Lets each test pretend to be a different IP, so rate limits from one do not affect another.
 process.env.TRUST_PROXY = '1';
+// No real AI provider in tests, even if the shell has a key: tests use a fake model only.
+delete process.env.ANTHROPIC_API_KEY;
+delete process.env.GEMINI_API_KEY;
+delete process.env.AI_PROVIDER;
+delete process.env.AI_LOCAL_SIGNIN;

@@ -48,6 +48,7 @@ services:
       TRUST_PROXY: '1'
       COLLAB_REDIS: 'true'
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
 
   api2:
     <<: *api

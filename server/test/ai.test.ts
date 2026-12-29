@@ -1,5 +1,5 @@
 /**
- * AI routes. Claude is replaced by a test double (setClaudeForTests): no test calls the real API.
+ * AI routes. The model is replaced by a test double (setModelForTests): no test calls the real API.
  */
 import { createServer, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -7,7 +7,11 @@ import { MAX_AI_CHARS } from '@atelier/shared';
 import type { Express } from 'express';
 import request from 'supertest';
 import * as Y from 'yjs';
-import { setClaudeForTests, type CompletionRequest, type StreamCompletion } from '../src/ai/claude';
+import {
+  setModelForTests,
+  type CompletionRequest,
+  type StreamCompletion,
+} from '../src/ai/provider';
 import { AI_PER_IP_MINUTE, AI_PER_MINUTE } from '../src/auth/rateLimits';
 import { env } from '../src/config/env';
 import { today } from '../src/ai/budget';
@@ -25,7 +29,7 @@ let wsId: string;
 const as = (u: User, method: 'get' | 'post', path: string) =>
   request(app)[method](`/api${path}`).set('Authorization', `Bearer ${u.token}`);
 
-/** A fake Claude that answers "Hello" in two pieces and records what it was asked. */
+/** A fake model that answers "Hello" in two pieces and records what it was asked. */
 let asked: CompletionRequest[] = [];
 const fake =
   (overrides: Partial<Awaited<ReturnType<StreamCompletion>>> = {}): StreamCompletion =>
@@ -83,11 +87,11 @@ async function clearIpLimit() {
 }
 beforeEach(async () => {
   asked = [];
-  setClaudeForTests(fake());
+  setModelForTests(fake());
   await clearIpLimit();
 });
 afterAll(async () => {
-  setClaudeForTests(null);
+  setModelForTests(null);
   await stop();
 });
 
@@ -128,7 +132,7 @@ test('streams server-sent events, records the tokens used, and reports usage', a
       'event: done\ndata: {"inputTokens":120,"outputTokens":8}\n\n',
   );
   const usage = (await as(user, 'get', '/ai/usage').expect(200)).body;
-  expect(usage).toEqual({ enabled: true, used: 128, limit: env.AI_DAILY_TOKENS });
+  expect(usage).toEqual({ enabled: true, provider: null, used: 128, limit: env.AI_DAILY_TOKENS });
 });
 
 test('the text comes from the server, wrapped so it cannot end its tags early', async () => {
@@ -159,13 +163,13 @@ test('reads unsaved edits from the live document', async () => {
   }
 }, 20_000);
 
-test('empty, too long, switched off and over budget are refused before calling Claude', async () => {
+test('empty, too long, switched off and over budget are refused before calling the model', async () => {
   await ai(editor, await newDoc('')).expect(400);
   await ai(editor, await newDoc('x'.repeat(MAX_AI_CHARS + 1))).expect(413);
-  setClaudeForTests(null); // the test environment has no API key
+  setModelForTests(null); // the test environment has no API key
   await ai(editor, await newDoc()).expect(503);
   expect((await as(editor, 'get', '/ai/usage').expect(200)).body.enabled).toBe(false);
-  setClaudeForTests(fake());
+  setModelForTests(fake());
   const user = await signup(app);
   await as(owner, 'post', `/workspaces/${wsId}/members`).send({
     email: user.email,
@@ -222,9 +226,9 @@ test(`at most ${AI_PER_IP_MINUTE} requests a minute from one network, across acc
 }, 30_000);
 
 test('a refusal is reported as an error event, not as text', async () => {
-  setClaudeForTests(fake({ stopReason: 'refusal' }));
+  setModelForTests(fake({ stopReason: 'refusal' }));
   const res = await ai(editor, await newDoc()).expect(200);
-  expect(res.text).toContain('event: error\ndata: {"message":"Claude declined this request."}');
+  expect(res.text).toContain('event: error\ndata: {"message":"The AI declined this request."}');
   expect(res.text).not.toContain('event: done');
 });
 
@@ -244,7 +248,7 @@ test('parallel requests cannot overshoot the daily allowance', async () => {
   // Every call waits until all five requests are in, so their reservations overlap.
   let release!: () => void;
   const gate = new Promise<void>((done) => (release = done));
-  setClaudeForTests(async (req, onText) => {
+  setModelForTests(async (req, onText) => {
     asked.push(req);
     await gate;
     onText('ok');
@@ -281,12 +285,12 @@ test('a server-wide daily cap stops everyone, whatever their own allowance', asy
 
 test('a call that fails part way through is still charged', async () => {
   const user = await newEditor();
-  setClaudeForTests(async (_req, onText) => {
+  setModelForTests(async (_req, onText) => {
     onText('Some words before it broke');
     throw Object.assign(new Error('overloaded'), { status: 529 });
   });
   const res = await ai(user, await newDoc()).expect(200);
-  expect(res.text).toContain('Claude is busy right now');
+  expect(res.text).toContain('The AI is busy right now');
   const used = (await as(user, 'get', '/ai/usage').expect(200)).body.used as number;
   expect(used).toBeGreaterThan(0);
   const row = await AiUsage.findOne({ userId: user.id, date: today() }).lean();
@@ -301,7 +305,7 @@ test('closing the connection aborts the call, and the tokens used so far still c
   });
   const id = await newDoc();
   let aborted = false;
-  setClaudeForTests(async ({ signal }, onText) => {
+  setModelForTests(async ({ signal }, onText) => {
     onText('Partial');
     await new Promise<void>((done) => signal.addEventListener('abort', () => done()));
     aborted = true;

@@ -1,46 +1,16 @@
-/**
- * The one place that talks to Claude. Routes call streamCompletion(); tests replace it with a
- * test double through setClaudeForTests(), so no test ever calls the real API.
- */
+/** The Claude provider. Chosen through ./provider. */
 import Anthropic from '@anthropic-ai/sdk';
 import { env } from '../config/env';
+import type { StreamCompletion } from './provider';
 
-export const MODEL = 'claude-opus-5-5';
-
-export interface CompletionRequest {
-  system: string;
-  prompt: string;
-  maxTokens: number;
-  signal: AbortSignal;
-}
-
-export interface CompletionResult {
-  inputTokens: number;
-  outputTokens: number;
-  /** 'aborted' when the person stopped it (or left) before the end. */
-  stopReason: string;
-  model: string;
-}
-
-export type StreamCompletion = (
-  request: CompletionRequest,
-  onText: (text: string) => void,
-) => Promise<CompletionResult>;
-
-let testDouble: StreamCompletion | null = null;
-/** Tests only: replaces Claude with a fake. Pass null to restore. */
-export function setClaudeForTests(fake: StreamCompletion | null) {
-  testDouble = fake;
-}
-
-export const aiEnabled = () =>
-  testDouble !== null ||
-  env.ANTHROPIC_API_KEY !== undefined ||
-  (env.AI_LOCAL_SIGNIN && env.NODE_ENV === 'development');
+export const CLAUDE_MODEL = 'claude-opus-5-5';
 
 let client: Anthropic | null = null;
 
-const real: StreamCompletion = async ({ system, prompt, maxTokens, signal }, onText) => {
+export const claudeCompletion: StreamCompletion = async (
+  { system, prompt, maxTokens, signal },
+  onText,
+) => {
   // With no key, the SDK finds this machine's `ant auth login` sign-in (development only).
   client ??= env.ANTHROPIC_API_KEY
     ? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY })
@@ -50,7 +20,7 @@ const real: StreamCompletion = async ({ system, prompt, maxTokens, signal }, onT
   const usage = { input: 0, output: 0 };
   const stream = client.beta.messages.stream(
     {
-      model: MODEL,
+      model: CLAUDE_MODEL,
       max_tokens: maxTokens,
       system,
       messages: [{ role: 'user', content: prompt }],
@@ -83,11 +53,8 @@ const real: StreamCompletion = async ({ system, prompt, maxTokens, signal }, onT
         inputTokens: usage.input,
         outputTokens: usage.output,
         stopReason: 'aborted',
-        model: MODEL,
+        model: CLAUDE_MODEL,
       };
     throw err;
   }
 };
-
-export const streamCompletion: StreamCompletion = (request, onText) =>
-  (testDouble ?? real)(request, onText);

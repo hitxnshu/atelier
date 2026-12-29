@@ -26,7 +26,7 @@ import { logger } from '../lib/logger';
 import { requireDocumentRole, accessOf } from '../middleware/requireRole';
 import { DocumentModel } from '../models/Document';
 import { estimateTokens, reserve, settle, usedToday } from './budget';
-import { aiEnabled, streamCompletion } from './claude';
+import { activeProvider, aiEnabled, streamCompletion } from './provider';
 
 const log = logger.child({ module: 'ai' });
 
@@ -145,7 +145,7 @@ documentAiRoutes.post('/:id/ai', requireDocumentRole('document:update'), async (
       },
     );
     if (result.stopReason === 'refusal')
-      send(res, { event: 'error', data: { message: 'Claude declined this request.' } });
+      send(res, { event: 'error', data: { message: 'The AI declined this request.' } });
     else
       send(res, {
         event: 'done',
@@ -160,13 +160,13 @@ documentAiRoutes.post('/:id/ai', requireDocumentRole('document:update'), async (
         event: 'error',
         data: {
           message:
-            status === 429 || status === 529
-              ? 'Claude is busy right now. Try again in a moment.'
+            status === 429 || status === 503 || status === 529
+              ? 'The AI is busy right now. Try again in a moment.'
               : 'Something went wrong. Try again.',
         },
       });
   } finally {
-    // WHY charge stopped and failed requests: Anthropic bills what it generated before the stop,
+    // WHY charge stopped and failed requests: the provider bills what it generated before the stop,
     // but the final usage figure only arrives at the end of a full stream. Without it, the
     // output is estimated from the text that was sent (a shortcut; thinking isn't visible).
     const streamedEstimate = Math.ceil(streamedChars / 3);
@@ -203,6 +203,7 @@ export const aiRoutes = Router();
 aiRoutes.get('/usage', async (req, res) => {
   const body: AiUsageDTO = {
     enabled: aiEnabled(),
+    provider: activeProvider(),
     used: await usedToday(userIdOf(req)),
     limit: env.AI_DAILY_TOKENS,
   };

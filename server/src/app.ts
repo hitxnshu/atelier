@@ -3,7 +3,7 @@ import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import mongoose from 'mongoose';
-import { aiEnabled } from './ai/claude';
+import { activeProvider, aiEnabled } from './ai/provider';
 import { aiRoutes, documentAiRoutes } from './ai/routes';
 import {
   createAiIpLimiter,
@@ -43,7 +43,9 @@ export function createApp(): Express {
       up(redis.ping()),
     ]);
     const commit = env.RENDER_GIT_COMMIT?.slice(0, 7) ?? null;
-    res.status(mongo && cache ? 200 : 503).json({ mongo, redis: cache, ai: aiEnabled(), commit });
+    res
+      .status(mongo && cache ? 200 : 503)
+      .json({ mongo, redis: cache, ai: aiEnabled(), aiProvider: activeProvider(), commit });
   });
 
   app.use('/api/auth', authRoutes());
