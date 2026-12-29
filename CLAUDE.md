@@ -15,7 +15,7 @@ start of a session, state which day we are on, and never start the next day unti
 
 ## Decisions
 
-Terracotta accent; Fraunces + Geist + Geist Mono. Server on Render, client on Vercel, MongoDB Atlas,
+Nocturne & Ember look (ember + lilac on plum, light and dark); Syne + Inter + JetBrains Mono. Server on Render, client on Vercel, MongoDB Atlas,
 Upstash Redis. The user does the account logins.
 
 ## Commands

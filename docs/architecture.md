@@ -39,12 +39,12 @@ flowchart LR
   REST -- streaming --> Claude
 ```
 
-| Package    | What it holds                                                                                                               |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `shared`   | Roles and `can()`, Zod schemas for every request body and socket payload, DTO types. Used by both sides.                    |
-| `server`   | Express 5 REST API, Hocuspocus collaboration server, Mongoose models, pino logging.                                         |
-| `client`   | React 19 + Vite app, TipTap 3 editor bound to Yjs, Tailwind design system (terracotta accent, Fraunces, Geist, Geist Mono). |
-| `loadtest` | A Node load test that drives many real Hocuspocus clients against one or more instances.                                    |
+| Package    | What it holds                                                                                                                                                               |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shared`   | Roles and `can()`, Zod schemas for every request body and socket payload, DTO types. Used by both sides.                                                                    |
+| `server`   | Express 5 REST API, Hocuspocus collaboration server, Mongoose models, pino logging.                                                                                         |
+| `client`   | React 19 + Vite app, TipTap 3 editor bound to Yjs, Tailwind design system (Nocturne & Ember: ember and lilac accents on plum; Syne, Inter, JetBrains Mono; light and dark). |
+| `loadtest` | A Node load test that drives many real Hocuspocus clients against one or more instances.                                                                                    |
 
 ## The edit path
 
