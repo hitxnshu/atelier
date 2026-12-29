@@ -56,7 +56,7 @@ export default function Shell() {
       >
         <div className="flex h-full flex-col px-4 py-4">
           <div className="flex items-center gap-1">
-            <Link to="/app" className="mr-auto px-2 font-serif text-xl tracking-tight">
+            <Link to="/app" className="mr-auto px-2 font-display text-xl tracking-tight">
               Atelier
             </Link>
             {/* Keyed by user, so a different user on this browser never sees the last one's list. */}

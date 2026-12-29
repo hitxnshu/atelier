@@ -15,7 +15,7 @@ function Caret({ name, color }: { name: string; color: string }) {
       style={{ background: color }}
     >
       <span
-        className="absolute bottom-full left-0 rounded-md rounded-bl-none px-1.5 py-0.5 font-sans text-xs leading-tight font-medium whitespace-nowrap text-[#16151a]"
+        className="absolute bottom-full left-0 rounded-md rounded-bl-none px-1.5 py-0.5 font-sans text-xs leading-tight font-medium whitespace-nowrap text-[#1a1024]"
         style={{ background: `color-mix(in srgb, ${color} 55%, white)` }}
       >
         {name}
@@ -59,11 +59,11 @@ export function LiveDemo() {
         className="px-6 py-10 text-left sm:px-14 sm:py-16"
       >
         <p className="font-mono text-xs text-muted">Field notes / Draft two</p>
-        <p className="mt-4 font-serif text-3xl tracking-tight sm:text-4xl">
+        <p className="mt-4 font-display text-3xl tracking-tight sm:text-4xl">
           The house by the river
         </p>
-        <p className="mt-8 font-serif text-lg leading-loose sm:text-xl">{typed(A, n)}</p>
-        <p className="mt-6 font-serif text-lg leading-loose sm:text-xl">{typed(B, n - B_START)}</p>
+        <p className="mt-8 text-lg leading-loose sm:text-xl">{typed(A, n)}</p>
+        <p className="mt-6 text-lg leading-loose sm:text-xl">{typed(B, n - B_START)}</p>
       </Card>
       <figcaption className="mt-4 text-center text-sm text-muted">
         A scripted preview of writing together.

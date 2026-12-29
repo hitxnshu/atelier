@@ -45,13 +45,13 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
         className="glow absolute -top-40 left-1/2 -z-10 size-[50rem] -translate-x-1/2"
       />
       <header className="flex items-center justify-between p-6">
-        <Link to="/" className="font-serif text-xl tracking-tight">
+        <Link to="/" className="font-display text-xl tracking-tight">
           Atelier
         </Link>
         <ThemeToggle />
       </header>
       <main className="mx-auto w-full max-w-sm flex-1 px-6 pt-[8vh] pb-16">
-        <h1 className="font-serif text-4xl tracking-tight">
+        <h1 className="font-display text-4xl tracking-tight">
           {signup ? 'Make yourself a desk.' : 'Welcome back.'}
         </h1>
         <form onSubmit={(e) => void submit(e)} noValidate className="mt-8 grid gap-5">

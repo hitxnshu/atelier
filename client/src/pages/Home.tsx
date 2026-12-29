@@ -23,7 +23,7 @@ export default function Home() {
     <div className="mx-auto max-w-4xl">
       <title>Workspaces · Atelier</title>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-serif text-4xl tracking-tight">Hello, {name}.</h1>
+        <h1 className="font-display text-4xl tracking-tight">Hello, {name}.</h1>
         {!!list?.length && create}
       </div>
       {!list && !failed && (
@@ -56,7 +56,7 @@ export default function Home() {
             <motion.li key={ws.id} variants={listItem} className="min-w-0">
               <Link to={`/app/w/${ws.id}`} className="block rounded-card">
                 <Card className="p-6 transition hover:-translate-y-px hover:border-line-strong">
-                  <p className="truncate font-serif text-xl">{ws.name}</p>
+                  <p className="truncate font-display text-xl">{ws.name}</p>
                   <p className="mt-3 font-mono text-xs text-muted">
                     {ws.memberCount} {ws.memberCount === 1 ? 'member' : 'members'} · {ws.role}
                   </p>
@@ -78,7 +78,7 @@ export default function Home() {
                   to={`/app/d/${d.id}`}
                   className="flex items-baseline justify-between gap-4 px-2 py-4 transition-colors hover:bg-line"
                 >
-                  <span className="truncate font-serif text-lg">{d.title || 'Untitled'}</span>
+                  <span className="truncate font-display text-lg">{d.title || 'Untitled'}</span>
                   <span className="shrink-0 font-mono text-xs text-muted">{d.role}</span>
                 </Link>
               </li>

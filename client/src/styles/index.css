@@ -1,10 +1,16 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/fraunces/index.css';
-@import '@fontsource-variable/geist/index.css';
-@import '@fontsource-variable/geist-mono/index.css';
+@import '@fontsource-variable/syne/index.css';
+@import '@fontsource-variable/inter/index.css';
+@import '@fontsource-variable/inter/wght-italic.css';
+@import '@fontsource-variable/jetbrains-mono/index.css';
 @import './tokens.css';
 
 @layer base {
+  /* Syne is a display face: bold and tightly set wherever it is used. */
+  .font-display {
+    font-weight: 700;
+    letter-spacing: -0.03em;
+  }
   html {
     background: var(--paper);
     color: var(--ink);

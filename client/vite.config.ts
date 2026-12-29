@@ -10,9 +10,9 @@ const api = process.env.VITE_API_TARGET ?? 'http://localhost:4000';
 // WHY preload: the fonts are only found once the CSS is parsed, so headings first paint in a
 // fallback face and then shift. Preloading the Latin files the page always uses avoids that.
 const PRELOADED_FONTS = [
-  'fraunces-latin-wght-normal',
-  'geist-latin-wght-normal',
-  'geist-mono-latin-wght-normal',
+  'syne-latin-wght-normal',
+  'inter-latin-wght-normal',
+  'jetbrains-mono-latin-wght-normal',
 ];
 
 function preloadFonts(): Plugin {

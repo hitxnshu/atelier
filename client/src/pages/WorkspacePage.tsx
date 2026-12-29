@@ -79,7 +79,7 @@ export default function WorkspacePage() {
     <div className="mx-auto max-w-3xl">
       <title>{`${workspace.name} · Atelier`}</title>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="min-w-0 font-serif text-4xl tracking-tight wrap-anywhere">
+        <h1 className="min-w-0 font-display text-4xl tracking-tight wrap-anywhere">
           {workspace.name}
         </h1>
         <div className="flex gap-3">
@@ -115,7 +115,7 @@ export default function WorkspacePage() {
                 to={`/app/d/${d.id}`}
                 className="flex items-baseline justify-between gap-4 px-2 py-5 transition-colors hover:bg-line"
               >
-                <span className="truncate font-serif text-lg">{d.title || 'Untitled'}</span>
+                <span className="truncate font-display text-lg">{d.title || 'Untitled'}</span>
                 <time dateTime={d.updatedAt} className="shrink-0 font-mono text-xs text-muted">
                   {when.format(new Date(d.updatedAt))}
                 </time>

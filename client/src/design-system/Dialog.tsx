@@ -19,7 +19,7 @@ export function Dialog({ open, onOpenChange, title, description, children }: Pro
             {...(description ? {} : { 'aria-describedby': undefined })}
             className="pop pointer-events-auto max-h-full w-full max-w-md overflow-y-auto rounded-card border border-line bg-surface p-6 shadow-soft"
           >
-            <Radix.Title className="font-serif text-2xl tracking-tight">{title}</Radix.Title>
+            <Radix.Title className="font-display text-2xl tracking-tight">{title}</Radix.Title>
             {description && (
               <Radix.Description className="mt-2 text-muted">{description}</Radix.Description>
             )}

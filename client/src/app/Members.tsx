@@ -54,7 +54,7 @@ export function Members({ workspaceId, role, onChange }: Props) {
 
   return (
     <div className="grid grid-cols-1 gap-5">
-      <h2 className="font-serif text-xl">Members</h2>
+      <h2 className="font-display text-xl">Members</h2>
       {error && <p className="text-sm text-danger">{error.message}</p>}
       {!data && !error && <Skeleton className="h-10" />}
       <ul className="grid grid-cols-1 gap-3">

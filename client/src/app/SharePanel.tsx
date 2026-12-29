@@ -57,7 +57,7 @@ export function SharePanel({ documentId }: { documentId: string }) {
   return (
     <div className="grid grid-cols-1 gap-5">
       <div>
-        <h2 className="font-serif text-xl">Share this document</h2>
+        <h2 className="font-display text-xl">Share this document</h2>
         <p className="mt-1 text-sm text-muted">
           People with the link can open this document only, not the rest of the workspace.
         </p>

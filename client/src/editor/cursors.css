@@ -13,7 +13,7 @@
   padding: 1px 6px;
   border-radius: 6px 6px 6px 0;
   background: color-mix(in srgb, var(--caret-color) 55%, white);
-  color: #16151a;
+  color: #1a1024;
   font: 500 11px/1.4 var(--font-sans);
   white-space: nowrap;
   user-select: none;

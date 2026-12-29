@@ -31,7 +31,7 @@ const tools: Tool[] = [
     // The name starts with the visible text, so voice control ("click H1") works.
     label: `H${level} heading`,
     keys: `Ctrl Alt ${level}`,
-    icon: text(`H${level}`, 'font-serif'),
+    icon: text(`H${level}`, 'font-display'),
     active: (e: Editor) => e.isActive('heading', { level }),
     run: (e: Editor) => e.chain().focus().toggleHeading({ level }).run(),
   })),
@@ -45,7 +45,7 @@ const tools: Tool[] = [
   {
     label: 'Italic',
     keys: 'Ctrl I',
-    icon: text('I', 'font-serif italic'),
+    icon: text('I', 'italic'),
     active: (e) => e.isActive('italic'),
     run: (e) => e.chain().focus().toggleItalic().run(),
   },

@@ -10,7 +10,7 @@ const labels: Record<CollabStatus, string> = {
 };
 const dots: Record<CollabStatus, string> = {
   connecting: 'bg-muted animate-pulse',
-  connected: 'bg-[var(--cursor-2)]',
+  connected: 'bg-[var(--cursor-3)]',
   reconnecting: 'bg-[var(--cursor-5)] animate-pulse',
   offline: 'bg-[var(--cursor-5)]',
   denied: 'bg-danger',

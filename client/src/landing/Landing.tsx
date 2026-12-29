@@ -37,7 +37,7 @@ export function Landing() {
   return (
     <div className="overflow-x-clip">
       <header className="mx-auto flex max-w-6xl items-center justify-between p-6">
-        <span className="font-serif text-xl tracking-tight">Atelier</span>
+        <span className="font-display text-xl tracking-tight">Atelier</span>
         <nav className="flex items-center gap-2" aria-label="Account">
           <ThemeToggle />
           <Link to="/login" className={buttonClass('ghost', 'sm')}>
@@ -51,7 +51,7 @@ export function Landing() {
             aria-hidden
             className="glow absolute top-0 left-1/2 -z-10 size-[60rem] max-w-[150vw] -translate-x-1/2"
           />
-          <h1 className="font-serif text-5xl leading-[1.05] tracking-tight text-balance sm:text-7xl">
+          <h1 className="font-display text-5xl leading-[1.05] tracking-tight text-balance sm:text-7xl">
             Write in good company.
           </h1>
           <p className="mx-auto mt-6 max-w-md text-lg text-muted">
@@ -68,7 +68,7 @@ export function Landing() {
           {sections.map((s) => (
             <section key={s.title}>
               <Reveal>
-                <h2 className="font-serif text-4xl tracking-tight text-balance sm:text-5xl">
+                <h2 className="font-display text-4xl tracking-tight text-balance sm:text-5xl">
                   {s.title}
                 </h2>
                 <p className="mt-5 max-w-lg text-lg text-muted">{s.text}</p>

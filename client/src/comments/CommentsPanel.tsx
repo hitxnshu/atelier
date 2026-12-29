@@ -128,7 +128,7 @@ export function CommentsPanel(props: Props) {
       className="fixed inset-y-0 right-0 z-30 flex w-full max-w-sm flex-col border-l border-line bg-surface/90 shadow-soft backdrop-blur-xl"
     >
       <div className="flex items-center justify-between px-6 pt-6">
-        <h2 id="comments-heading" className="font-serif text-2xl tracking-tight">
+        <h2 id="comments-heading" className="font-display text-2xl tracking-tight">
           Comments
         </h2>
         <Button variant="ghost" size="sm" onClick={onClose}>

@@ -1,6 +1,6 @@
-/* Document typography: a calm serif on the 720px measure. */
+/* Document typography: Inter for reading, Syne for headings, on the 720px measure. */
 .atelier-prose {
-  font-family: var(--font-serif);
+  font-family: var(--font-sans);
   font-size: 1.1875rem;
   line-height: 1.75;
   min-height: 50vh;
@@ -13,8 +13,10 @@
 .atelier-prose h1,
 .atelier-prose h2,
 .atelier-prose h3 {
-  line-height: 1.2;
-  letter-spacing: -0.015em;
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
   margin-top: 1.6em;
 }
 .atelier-prose h1 {
@@ -86,7 +88,7 @@
   pointer-events: none;
 }
 
-/* Comment threads: a terracotta tint under the text (a local decoration, not document content). */
+/* Comment threads: an ember tint under the text (a local decoration, not document content). */
 .atelier-prose .comment-mark {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   border-bottom: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);

@@ -60,7 +60,7 @@ export default function JoinPage() {
         ) : (
           <>
             <p className="font-mono text-xs text-muted">Shared with you</p>
-            <h1 className="mt-3 font-serif text-3xl tracking-tight wrap-anywhere">
+            <h1 className="mt-3 font-display text-3xl tracking-tight wrap-anywhere">
               {data.documentTitle || 'Untitled'}
             </h1>
             <p className="mt-3 text-muted">

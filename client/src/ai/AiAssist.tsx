@@ -168,9 +168,7 @@ export function AiResult({ ai, onInsert }: ResultProps) {
       {ai.text && (
         <div
           className={`mt-3 whitespace-pre-wrap ${
-            summary
-              ? 'text-sm leading-relaxed'
-              : 'font-serif text-lg leading-relaxed text-muted italic'
+            summary ? 'text-sm leading-relaxed' : 'text-lg leading-relaxed text-accent-2 italic'
           }`}
         >
           {ai.text}

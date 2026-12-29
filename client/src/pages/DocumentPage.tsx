@@ -331,11 +331,11 @@ function Page({ document: doc, access, onAccessChange }: PageProps) {
               e.preventDefault();
               e.currentTarget.blur(); // blur saves
             }}
-            className="field-sizing-content w-full resize-none bg-transparent font-serif text-5xl leading-tight tracking-tight outline-none placeholder:text-muted"
+            className="field-sizing-content w-full resize-none bg-transparent font-display text-5xl leading-tight tracking-tight outline-none placeholder:text-muted"
           />
         </h1>
       ) : (
-        <h1 className="font-serif text-5xl leading-tight tracking-tight wrap-anywhere">
+        <h1 className="font-display text-5xl leading-tight tracking-tight wrap-anywhere">
           {title || 'Untitled'}
         </h1>
       )}
